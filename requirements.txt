@@ -1,0 +1,13 @@
+# Core
+python-dotenv>=1.0
+
+# Model providers — install only the one(s) you use:
+google-generativeai>=0.8      # LLM_PROVIDER=gemini
+openai>=1.40                  # LLM_PROVIDER=ollama | lmstudio | openai  (local or cloud)
+
+# Voice output (optional): text-to-speech
+gTTS>=2.5
+
+# Web server (optional — needed only for server.py)
+fastapi>=0.110
+uvicorn[standard]>=0.29

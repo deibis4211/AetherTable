@@ -1,0 +1,164 @@
+"""GameMasterAI — the narrative brain, provider-agnostic.
+
+Cognition is delegated to a Provider (see providers.py): Gemini, Ollama, LM Studio,
+or any OpenAI-compatible endpoint. Dice stay deterministic and server-side via the
+[[ROLL:expr]] tag protocol, so the model narrates but never invents the number.
+
+Text-to-speech uses gTTS (no key, no cost) and is optional; speech-to-text is a
+provider capability (only Gemini supports it here).
+"""
+import io
+import json
+import re
+
+from .dice import roll_dice
+from .providers import get_provider
+
+_ROLL_RE = re.compile(r"\[\[ROLL:(.*?)\]\]")
+_ROLL_REMINDER = (
+    "\n\n[SYSTEM REMINDER: To roll dice you MUST output the tag [[ROLL:expression]] "
+    "(e.g. [[ROLL:1d20+5]]). Never invent, predict, or narrate the number yourself.]"
+)
+
+
+def _replace_roll(match: re.Match) -> str:
+    expression = match.group(1)
+    try:
+        result = roll_dice(expression)
+        return f"[{expression} -> {result['total']}]"
+    except Exception:
+        return f"[Roll Error: {expression}]"
+
+
+def _strip_fences(text: str) -> str:
+    """Local models often wrap JSON in ```json ... ``` — peel it before parsing."""
+    t = text.strip()
+    if t.startswith("```"):
+        t = re.sub(r"^```[a-zA-Z]*\n?", "", t)
+        t = re.sub(r"\n?```$", "", t)
+    return t.strip()
+
+
+class GameMasterAI:
+    def __init__(self, provider=None):
+        # Pass a provider to inject one; otherwise build from $LLM_PROVIDER.
+        self.provider = provider or get_provider()
+
+    async def _complete(self, system: str, history: list, user: str, retries: int = 1) -> str:
+        """One model call, retried once. No hard timeout — a local model on CPU can
+        legitimately take a while, and killing it mid-generation helps no one."""
+        attempt = 0
+        while True:
+            try:
+                return await self.provider.complete(system, history, user)
+            except Exception as e:
+                attempt += 1
+                if attempt > retries:
+                    raise
+                print(f"[gm] retry {attempt}: {e}", flush=True)
+
+    async def generate(self, prompt: str, system_instruction: str, history: list | None = None) -> str:
+        """One turn of narration. The model may emit [[ROLL:expr]]; we resolve it
+        server-side so the die is real. `history` is [{"role", "content"}]."""
+        history = history or []
+        try:
+            text = await self._complete(system_instruction, history, prompt + _ROLL_REMINDER)
+        except Exception as e:
+            return f"(The aether flickers — {e})"
+        return _ROLL_RE.sub(_replace_roll, text.strip())
+
+    async def summarize(self, prior_summary: str, new_events: str) -> str:
+        """Fold events aging out of the live window into the running saga memory.
+        Returns the prior summary unchanged on failure — never lose memory."""
+        prompt = (
+            "You maintain a running memory of an ongoing tabletop RPG saga. "
+            "Rewrite the summary so it absorbs the new events. Keep it under 200 words, "
+            "third person, concrete: who the player is, key NPCs, current goal, location, "
+            "unresolved threads, notable items. Drop dice minutiae.\n\n"
+            f"CURRENT SUMMARY:\n{prior_summary or '(none yet)'}\n\n"
+            f"NEW EVENTS:\n{new_events}\n\n"
+            "Return only the updated summary."
+        )
+        try:
+            text = await self._complete("You compress RPG story state into a tight running summary.", [], prompt)
+            return text.strip() or prior_summary
+        except Exception:
+            return prior_summary
+
+    async def generate_character(self, system: str, classes: list = None,
+                                 races: list = None, stats_definition: list = None) -> dict:
+        class_instruction = f"- class: Choose strictly one from this list: {classes}" if classes else "- class: A suitable class."
+        race_instruction = f"- race: Choose strictly one from this list: {races}" if races else "- race: A suitable race."
+        stats_instruction = ""
+        if stats_definition:
+            stats_instruction = "STATS LIMITS (strictly adhere):"
+            for stat in stats_definition:
+                stats_instruction += f"\n  - {stat['id']}: Min {stat['min']}, Max {stat['max']}"
+
+        prompt = f"""Generate a unique, creative level 1 character for the RPG system: {system}.
+Return ONLY a JSON object (no markdown fences) with these fields:
+- name: a unique fantasy name.
+{class_instruction}
+{race_instruction}
+- stats: a dictionary of stats appropriate for the system (e.g. {{"str": 16, "dex": 12}}).
+- backstory: a short, 2-sentence backstory.
+
+{stats_instruction}
+
+Assign the highest stats to the attributes most important for the chosen class
+(Fighter/Barbarian: STR & CON; Rogue/Ranger: DEX; Wizard: INT; Cleric/Druid: WIS;
+Bard/Sorcerer/Warlock: CHA). Primary stat around 15-17."""
+
+        try:
+            raw = await self._complete(
+                "You are a creative helper for RPG character generation. Return only valid JSON.", [], prompt
+            )
+            return json.loads(_strip_fences(raw))
+        except Exception as e:
+            print(f"Character generation failed: {e}")
+            return {
+                "name": "Unknown Hero",
+                "class": "Warrior",
+                "race": "Human",
+                "stats": {"str": 10, "dex": 10},
+                "backstory": "A mysterious figure emerged from the mist.",
+            }
+
+    async def transcribe(self, audio_base64: str) -> str:
+        if not getattr(self.provider, "supports_audio", False):
+            return "(voice input needs an audio-capable provider, e.g. LLM_PROVIDER=gemini)"
+        try:
+            return await self.provider.transcribe(audio_base64)
+        except Exception as e:
+            print(f"STT error: {e}")
+            return "(unintelligible)"
+
+    async def process_audio_input(self, audio_base64: str, system_instruction: str,
+                                  history: list, generate_audio: bool = True) -> dict:
+        transcription = await self.transcribe(audio_base64)
+        response_text = await self.generate(transcription, system_instruction, history)
+        audio_response = await self.text_to_speech_b64(response_text) if generate_audio else ""
+        return {
+            "transcription": transcription,
+            "response_text": response_text,
+            "audio_response": audio_response,
+        }
+
+    async def text_to_speech_b64(self, text: str) -> str:
+        """Base64 MP3 of `text` via gTTS. Optional — returns "" if gTTS isn't
+        installed or the call fails, so voice is a bonus, never a hard dependency."""
+        import asyncio
+        import base64
+        try:
+            from gtts import gTTS
+        except ImportError:
+            return ""
+        try:
+            tts = gTTS(text=text, lang="en")
+            fp = io.BytesIO()
+            await asyncio.to_thread(tts.write_to_fp, fp)
+            fp.seek(0)
+            return base64.b64encode(fp.read()).decode("utf-8")
+        except Exception as e:
+            print(f"TTS error: {e}")
+            return ""
