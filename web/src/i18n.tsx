@@ -45,7 +45,7 @@ const PT: Record<string, string> = {
     'Save': 'Salvar',
     'Saved': 'Salvo',
     'Save & Begin': 'Salvar e Começar',
-    'Runs on your machine. Start it with `ollama serve` and pull a model, e.g. `ollama pull llama3.1`.': 'Roda na sua máquina. Inicie com `ollama serve` e baixe um modelo, ex.: `ollama pull llama3.1`.',
+    'Runs on your machine. Start it with `ollama serve`, then `ollama pull IPedrax/firefly-v5`. Any other Ollama model works — just change the name.': 'Roda na sua máquina. Inicie com `ollama serve` e rode `ollama pull IPedrax/firefly-v5`. Qualquer outro modelo do Ollama funciona — é só trocar o nome.',
     'Runs on your machine. Load a model in LM Studio and start its local server.': 'Roda na sua máquina. Carregue um modelo no LM Studio e inicie o servidor local dele.',
     'Your key is stored only in this browser. Gemini is also the only backend that can hear you speak.': 'Sua chave fica apenas neste navegador. O Gemini também é o único motor capaz de ouvir sua voz.',
     'Works with OpenAI or any server that speaks the same API — change the endpoint below to use a proxy.': 'Funciona com a OpenAI ou qualquer servidor que fale a mesma API — troque o endpoint abaixo para usar um proxy.',

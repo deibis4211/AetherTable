@@ -29,9 +29,9 @@ Built with **Python** and **React** — runs on Google Gemini, or fully offline 
 git clone https://github.com/IPedrax/AetherTable
 cd AetherTable
 
-# spin up a local model (free, offline)
+# spin up the local model (free, offline)
 ollama serve
-ollama pull llama3.1
+ollama pull IPedrax/firefly-v5
 
 docker compose up --build      # then open http://localhost:8080
 ```
@@ -65,10 +65,12 @@ Anything you type still reaches whichever model you chose, so a cloud backend se
 
 | Backend | Key needed | Notes |
 |---|---|---|
-| [Ollama](https://ollama.com) (local) | no | free, offline, default |
+| [Ollama](https://ollama.com) (local) | no | free, offline — **the default** |
 | [LM Studio](https://lmstudio.ai) (local) | no | free, offline |
 | Google Gemini (cloud) | yes | also the only backend that does voice input |
 | OpenAI / any compatible endpoint | yes | cloud or proxy |
+
+Out of the box it points at **[`IPedrax/firefly-v5`](https://ollama.com/IPedrax/firefly-v5)** — a 6 GB, 128K-context local model that fits on an ordinary GPU and keeps the dice contract. Any other Ollama model works: change the name in **Engine Settings**, or set `OLLAMA_MODEL` for the terminal client.
 
 Ollama and LM Studio both speak the OpenAI API, so one small provider class covers every local and cloud backend. Adding another is a ~20-line class in [`aethertable/providers.py`](aethertable/providers.py).
 

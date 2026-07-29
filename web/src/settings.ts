@@ -34,9 +34,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
         label: 'Ollama — local, free',
         needsKey: false,
         voice: false,
-        model: 'llama3.1',
+        model: 'IPedrax/firefly-v5',
         baseUrl: 'http://localhost:11434/v1',
-        hint: 'Runs on your machine. Start it with `ollama serve` and pull a model, e.g. `ollama pull llama3.1`.',
+        hint: 'Runs on your machine. Start it with `ollama serve`, then `ollama pull IPedrax/firefly-v5`. Any other Ollama model works — just change the name.',
     },
     lmstudio: {
         label: 'LM Studio — local, free',

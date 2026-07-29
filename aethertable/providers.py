@@ -28,7 +28,7 @@ DEFAULT_PROVIDER = "gemini"
 # (base_url_env, base_url_default, local_key, model_env, model_default) — Ollama &
 # LM Studio accept any api_key; only cloud OpenAI needs a real one.
 _PRESETS = {
-    "ollama":   ("OLLAMA_BASE_URL",   "http://localhost:11434/v1", "ollama",    "OLLAMA_MODEL",   "llama3.1"),
+    "ollama":   ("OLLAMA_BASE_URL",   "http://localhost:11434/v1", "ollama",    "OLLAMA_MODEL",   "IPedrax/firefly-v5"),
     "lmstudio": ("LMSTUDIO_BASE_URL", "http://localhost:1234/v1",  "lm-studio", "LMSTUDIO_MODEL", "local-model"),
     "openai":   ("OPENAI_BASE_URL",   "https://api.openai.com/v1", None,        "OPENAI_MODEL",   "gpt-4o-mini"),
 }
@@ -138,7 +138,7 @@ if __name__ == "__main__":
     p = get_provider("openai", api_key="ui-key", model="m", base_url="http://proxy/v1")
     assert p._client.api_key == "ui-key" and p.model == "m", p.model
     assert get_provider("openai")._client.api_key == "env-key"   # falls back to .env
-    assert get_provider("ollama").model == "llama3.1"            # local preset default
+    assert get_provider("ollama").model == "IPedrax/firefly-v5"  # local preset default
     assert get_provider("ollama", model="mistral").model == "mistral"
 
     del os.environ["OPENAI_API_KEY"]
