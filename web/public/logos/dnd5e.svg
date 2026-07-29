@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320" role="img" aria-label="AetherTable">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8c37e"/>
+      <stop offset=".55" stop-color="#c5a059"/>
+      <stop offset="1" stop-color="#8a6d3b"/>
+    </linearGradient>
+    <radialGradient id="ember" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#e0954a" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#e0954a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="disc" cx=".5" cy=".4" r=".62">
+      <stop offset="0" stop-color="#1a2f1a"/>
+      <stop offset="1" stop-color="#0a140a"/>
+    </radialGradient>
+  </defs>
+
+  <!-- seal base + aether glow -->
+  <circle cx="160" cy="160" r="132" fill="url(#disc)" stroke="#8a6d3b" stroke-width="1.5"/>
+  <circle cx="160" cy="160" r="150" fill="url(#ember)"/>
+
+  <!-- seal rings -->
+  <circle cx="160" cy="160" r="120" fill="none" stroke="url(#gold)" stroke-width="3"/>
+  <circle cx="160" cy="160" r="128" fill="none" stroke="#8a6d3b" stroke-width="1.5" opacity=".7"/>
+
+  <!-- fleurons N E S W -->
+  <g fill="url(#gold)">
+    <rect x="154" y="26" width="12" height="12" transform="rotate(45 160 32)"/>
+    <rect x="282" y="154" width="12" height="12" transform="rotate(45 288 160)"/>
+    <rect x="154" y="282" width="12" height="12" transform="rotate(45 160 288)"/>
+    <rect x="26" y="154" width="12" height="12" transform="rotate(45 32 160)"/>
+  </g>
+
+  <!-- d20 facets -->
+  <g stroke="#c5a059" stroke-width="2" stroke-linejoin="round">
+    <polygon points="160,56 160,122 70,108" fill="#3a5f3a"/>
+    <polygon points="160,56 250,108 160,122" fill="#33502f"/>
+    <polygon points="250,108 250,212 216,204 160,122" fill="#16281a"/>
+    <polygon points="70,212 70,108 160,122 104,204" fill="#24421f"/>
+    <polygon points="250,212 160,264 216,204" fill="#182b18"/>
+    <polygon points="104,204 216,204 160,264" fill="#101d12"/>
+    <polygon points="160,264 70,212 104,204" fill="#223d20"/>
+    <polygon points="160,122 216,204 104,204" fill="#14251a"/>
+  </g>
+
+  <!-- gilt hexagon rim -->
+  <polygon points="160,56 250,108 250,212 160,264 70,212 70,108" fill="none" stroke="url(#gold)" stroke-width="3.5" stroke-linejoin="round"/>
+
+  <!-- aether spark on the face -->
+  <polygon points="160,130 166,154 190,160 166,166 160,190 154,166 130,160 154,154" fill="url(#gold)"/>
+  <circle cx="160" cy="160" r="3.4" fill="#e8c37e"/>
+
+  <!-- twinkles -->
+  <g fill="url(#gold)" opacity=".85">
+    <polygon points="206,116 208,122 214,124 208,126 206,132 204,126 198,124 204,122"/>
+    <polygon points="120,178 121.5,183 126,184.5 121.5,186 120,191 118.5,186 114,184.5 118.5,183"/>
+  </g>
+</svg>

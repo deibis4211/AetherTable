@@ -115,8 +115,12 @@ Bard/Sorcerer/Warlock: CHA). Primary stat around 15-17."""
             )
             return json.loads(_strip_fences(raw))
         except Exception as e:
+            # Say why. A silent stub hero is indistinguishable from a wrong API key
+            # or a local model server that isn't running — the two things that
+            # actually go wrong when someone brings their own backend.
             print(f"Character generation failed: {e}")
             return {
+                "error": f"{type(e).__name__}: {e}",
                 "name": "Unknown Hero",
                 "class": "Warrior",
                 "race": "Human",

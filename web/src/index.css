@@ -1,0 +1,322 @@
+@import "tailwindcss";
+
+@theme {
+    /* ── Medieval Dark Green Palette ──────────────────────────── */
+    --color-forest-black: #0a140a;
+    --color-forest-dark: #14251a;
+    --color-forest-base: #2d4a2d;
+    --color-forest-light: #4a7a4a;
+
+    /* Aged paper + ink (for parchment surfaces) */
+    --color-parchment: #f0e6d2;
+    --color-parchment-dim: #cdbfa0;
+    --color-ink: #2a2016;
+    --color-ink-dim: #5c4a33;
+
+    /* Gilt */
+    --color-gold-accent: #c5a059;
+    --color-gold-bright: #e8c37e;
+    --color-gold-dim: #8a6d3b;
+
+    /* Torchlight + peril + iron */
+    --color-ember: #e0954a;
+    --color-blood-red: #8a1c1c;
+    --color-iron: #23231f;
+
+    /* ── Type: the medieval trifecta ──────────────────────────── */
+    --font-display: 'Cinzel Decorative', 'Cinzel', serif;
+    --font-serif: 'Cinzel', 'Georgia', serif;
+    --font-body: 'EB Garamond', 'Georgia', serif;
+    --font-sans: 'EB Garamond', 'Georgia', serif;
+}
+
+/* Self-contained textures (no network dependency) */
+:root {
+    --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    --corner-fleuron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 13 13'%3E%3Cpath d='M6.5 0.8 L12.2 6.5 L6.5 12.2 L0.8 6.5 Z' fill='none' stroke='%23c5a059' stroke-width='1'/%3E%3Ccircle cx='6.5' cy='6.5' r='1.3' fill='%23c5a059'/%3E%3C/svg%3E");
+}
+
+@layer base {
+    body {
+        @apply bg-forest-black text-parchment;
+        font-family: var(--font-body);
+        font-size: 17px;
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+        font-family: var(--font-serif);
+        color: var(--color-gold-accent);
+    }
+}
+
+@layer components {
+    /* ── Ambient page background: candlelit vignette + grain ──── */
+    .rpg-bg {
+        background-color: var(--color-forest-black);
+        background-image:
+            radial-gradient(120% 90% at 50% -15%, rgba(74, 122, 74, 0.20), transparent 60%),
+            radial-gradient(100% 80% at 50% 118%, rgba(224, 149, 74, 0.10), transparent 55%),
+            radial-gradient(150% 130% at 50% 45%, transparent 52%, rgba(0, 0, 0, 0.88) 100%),
+            var(--noise);
+        background-blend-mode: screen, screen, normal, overlay;
+        background-size: cover, cover, cover, 140px 140px;
+    }
+
+    /* ── Dark "tome / leather" panel ──────────────────────────── */
+    .panel {
+        position: relative;
+        background-color: var(--color-forest-dark);
+        background-image:
+            linear-gradient(160deg, rgba(74, 122, 74, 0.12), transparent 42%),
+            linear-gradient(0deg, rgba(0, 0, 0, 0.40), transparent 32%),
+            var(--noise);
+        background-blend-mode: normal, normal, overlay;
+        background-size: cover, cover, 140px 140px;
+        border: 1px solid var(--color-gold-dim);
+        border-radius: 0.6rem;
+        box-shadow:
+            0 14px 40px rgba(0, 0, 0, 0.55),
+            inset 0 1px 0 rgba(255, 255, 255, 0.05),
+            inset 0 0 50px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Gilt double-line frame + corner fleurons (add to any panel) */
+    .frame-ornate::before {
+        content: "";
+        position: absolute;
+        inset: 5px;
+        border: 1px solid rgba(197, 160, 89, 0.35);
+        border-radius: inherit;
+        pointer-events: none;
+    }
+    .frame-ornate::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background-image: var(--corner-fleuron), var(--corner-fleuron), var(--corner-fleuron), var(--corner-fleuron);
+        background-repeat: no-repeat;
+        background-position: 7px 7px, right 7px top 7px, left 7px bottom 7px, right 7px bottom 7px;
+    }
+
+    /* ── Aged parchment surface (the DM's voice) ──────────────── */
+    .panel-parchment {
+        position: relative;
+        color: var(--color-ink);
+        background-color: var(--color-parchment);
+        background-image:
+            radial-gradient(55% 45% at 18% 8%, rgba(120, 90, 40, 0.10), transparent 60%),
+            radial-gradient(50% 55% at 92% 88%, rgba(120, 80, 30, 0.13), transparent 55%),
+            radial-gradient(125% 120% at 50% 50%, transparent 58%, rgba(90, 60, 20, 0.20)),
+            var(--noise);
+        background-blend-mode: multiply, multiply, multiply, multiply;
+        background-size: cover, cover, cover, 140px 140px;
+        border: 1px solid var(--color-gold-dim);
+        border-radius: 0.375rem;
+        box-shadow:
+            0 8px 22px rgba(0, 0, 0, 0.5),
+            inset 0 0 34px rgba(150, 110, 50, 0.18);
+    }
+
+    /* Illuminated drop-cap for narration text */
+    .narration::first-letter {
+        font-family: var(--font-display);
+        font-size: 3.1em;
+        line-height: 0.72;
+        float: left;
+        margin: 0.04em 0.1em 0 0;
+        color: var(--color-blood-red);
+        text-shadow: 0 1px 0 rgba(197, 160, 89, 0.7);
+    }
+
+    /* ── Illuminated title (gilt gradient + emboss) ───────────── */
+    .heading-illuminated {
+        background: linear-gradient(180deg, var(--color-gold-bright) 0%, var(--color-gold-accent) 55%, var(--color-gold-dim) 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.55));
+    }
+
+    /* ── Primary CTA: carved rune / pressed-gold ──────────────── */
+    .btn-rune {
+        font-family: var(--font-serif);
+        letter-spacing: 0.09em;
+        color: var(--color-gold-bright);
+        background:
+            linear-gradient(180deg, rgba(197, 160, 89, 0.20), rgba(138, 109, 59, 0.08)),
+            var(--color-forest-base);
+        border: 1px solid var(--color-gold-dim);
+        border-radius: 0.5rem;
+        box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.10),
+            inset 0 -3px 8px rgba(0, 0, 0, 0.45),
+            0 4px 14px rgba(0, 0, 0, 0.40);
+        transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 200ms ease, transform 120ms ease;
+        cursor: pointer;
+    }
+    .btn-rune:hover {
+        color: var(--color-forest-black);
+        background: linear-gradient(180deg, var(--color-gold-bright), var(--color-gold-accent));
+        border-color: var(--color-gold-bright);
+        box-shadow:
+            0 0 24px rgba(224, 149, 74, 0.42),
+            inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    .btn-rune:active { transform: translateY(1px); }
+    .btn-rune:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    /* Quiet / secondary button */
+    .btn-ghost {
+        font-family: var(--font-serif);
+        letter-spacing: 0.05em;
+        color: var(--color-parchment-dim);
+        border: 1px solid var(--color-forest-light);
+        border-radius: 0.5rem;
+        background: rgba(20, 37, 26, 0.6);
+        transition: all 180ms ease;
+        cursor: pointer;
+    }
+    .btn-ghost:hover {
+        color: var(--color-gold-accent);
+        border-color: var(--color-gold-dim);
+    }
+
+    /* ── Inputs / selects with warm candlelit focus ───────────── */
+    .field-rune {
+        background: rgba(10, 20, 10, 0.55);
+        border: 1px solid var(--color-forest-light);
+        color: var(--color-parchment);
+        border-radius: 0.375rem;
+        transition: border-color 180ms ease, box-shadow 180ms ease;
+    }
+    .field-rune::placeholder { color: rgba(205, 191, 160, 0.45); }
+    .field-rune:focus {
+        outline: none;
+        border-color: var(--color-gold-accent);
+        box-shadow: 0 0 0 1px rgba(197, 160, 89, 0.40), inset 0 0 14px rgba(224, 149, 74, 0.14);
+    }
+
+    /* ── Ornamented divider (rule with centered glyph) ────────── */
+    .divider-ornament {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        color: var(--color-gold-dim);
+        font-size: 0.85rem;
+    }
+    .divider-ornament::before,
+    .divider-ornament::after {
+        content: "";
+        height: 1px;
+        flex: 1;
+        background: linear-gradient(90deg, transparent, var(--color-gold-dim), transparent);
+    }
+}
+
+/* ── Motion ───────────────────────────────────────────────────── */
+@keyframes candle-flicker {
+    0%, 100% { opacity: 1; }
+    45% { opacity: 0.86; }
+    70% { opacity: 0.93; }
+}
+@keyframes fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.candle-glow { animation: candle-flicker 4.5s ease-in-out infinite; }
+.animate-fade-in { animation: fade-in 320ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+    .candle-glow { animation: none; }
+    .animate-fade-in { animation: none; }
+}
+
+/* ── Custom Scrollbar (aged brass) ────────────────────────────── */
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-track { background: var(--color-forest-dark); }
+::-webkit-scrollbar-thumb {
+    background: var(--color-gold-dim);
+    border-radius: 6px;
+    border: 2px solid var(--color-forest-dark);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--color-gold-accent); }
+.custom-scrollbar { scrollbar-width: thin; scrollbar-color: var(--color-gold-dim) var(--color-forest-dark); }
+
+/* ── Per-system themes ────────────────────────────────────────────────────
+   Set data-system="<id>" on <html>; the component classes all read these
+   tokens, so overriding them re-skins the whole app. dnd5e is the default. */
+
+/* Pathfinder 2e — Golarion royal: deep indigo + gilt */
+[data-system="pathfinder"] {
+    --color-forest-black: #090d1a;
+    --color-forest-dark: #131c33;
+    --color-forest-base: #26335f;
+    --color-forest-light: #4b5ea3;
+    --color-parchment: #ece7d6;
+    --color-parchment-dim: #b9c0d8;
+    --color-ink: #1a1f33;
+    --color-ink-dim: #465073;
+    --color-gold-accent: #d8b45a;
+    --color-gold-bright: #f0d488;
+    --color-gold-dim: #9a7d3f;
+    --color-ember: #6f8fe0;
+    --color-blood-red: #a12222;
+}
+
+/* Call of Cthulhu 7e — Arkham sepia: aged brown, muted brass */
+[data-system="coc"] {
+    --color-forest-black: #140f0a;
+    --color-forest-dark: #211913;
+    --color-forest-base: #3a2d1e;
+    --color-forest-light: #6a5334;
+    --color-parchment: #e7d9b8;
+    --color-parchment-dim: #b9a888;
+    --color-ink: #241a10;
+    --color-ink-dim: #5a4a33;
+    --color-gold-accent: #b2915a;
+    --color-gold-bright: #d8b877;
+    --color-gold-dim: #7c6238;
+    --color-ember: #8a6b3a;
+    --color-blood-red: #7a1a12;
+}
+
+/* Enigma of Fear — occult dossier: black + blood red, modern type */
+[data-system="enigma"] {
+    --color-forest-black: #0b0a0b;
+    --color-forest-dark: #17110f;
+    --color-forest-base: #2a1a19;
+    --color-forest-light: #4d2a28;
+    --color-parchment: #e9e5df;
+    --color-parchment-dim: #b7a9a6;
+    --color-ink: #1a1413;
+    --color-ink-dim: #574745;
+    --color-gold-accent: #c73a2f;
+    --color-gold-bright: #e8615a;
+    --color-gold-dim: #8a2a22;
+    --color-ember: #d64533;
+    --color-blood-red: #a01a12;
+    --font-display: 'Arial Narrow', system-ui, sans-serif;
+    --font-serif: system-ui, 'Segoe UI', sans-serif;
+    --font-body: Georgia, 'Times New Roman', serif;
+}
+
+/* Cyberpunk RED — Night City neon: slate blue + neon yellow/magenta, techno type */
+[data-system="cyberpunk"] {
+    --color-forest-black: #080b12;
+    --color-forest-dark: #0f1622;
+    --color-forest-base: #172234;
+    --color-forest-light: #2a3f5c;
+    --color-parchment: #d6f2ff;
+    --color-parchment-dim: #8fb4c9;
+    --color-ink: #06131a;
+    --color-ink-dim: #2e5566;
+    --color-gold-accent: #f5d90a;
+    --color-gold-bright: #fdf07a;
+    --color-gold-dim: #b39a08;
+    --color-ember: #ff2e88;
+    --color-blood-red: #ff003c;
+    --font-display: 'Segoe UI', system-ui, sans-serif;
+    --font-serif: 'Segoe UI Semibold', system-ui, sans-serif;
+    --font-body: ui-monospace, 'Cascadia Code', 'Consolas', monospace;
+}

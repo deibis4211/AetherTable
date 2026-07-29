@@ -1,0 +1,21 @@
+# The whole table in one command:
+#
+#     docker compose up --build      # then open http://localhost:8080
+#
+# No database, no accounts, and no API key here — you pick a provider and paste
+# your own key in the UI, or point it at a model running on your own machine.
+services:
+  engine:
+    build: .
+    restart: unless-stopped
+    # Lets the container reach Ollama / LM Studio running on the host: use
+    # http://host.docker.internal:11434/v1 as the endpoint in the UI.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    depends_on: [engine]
+    ports:
+      - "8080:80"

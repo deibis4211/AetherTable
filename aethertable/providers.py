@@ -15,6 +15,10 @@ same rules as a frontier model.
 
 Add a provider by writing a class with `complete()` (and optionally `transcribe()`
 + `supports_audio = True`) and wiring it into get_provider().
+
+Credentials resolve explicit argument -> environment -> default, so the terminal
+client reads them from .env while the web UI passes the key the player typed in
+the browser (see server.py) — the server never needs a key of its own.
 """
 import os
 
@@ -36,14 +40,22 @@ class GeminiProvider:
     name = "gemini"
     supports_audio = True
 
-    def __init__(self):
+    def __init__(self, api_key: str | None = None, model: str | None = None):
         import google.generativeai as genai  # lazy: only imported when selected
-        key = os.getenv("GOOGLE_API_KEY")
+        key = api_key or os.getenv("GOOGLE_API_KEY")
         if not key:
-            raise RuntimeError("GOOGLE_API_KEY is not set (LLM_PROVIDER=gemini).")
-        genai.configure(api_key=key)
+            raise RuntimeError("No Gemini API key — set GOOGLE_API_KEY, or enter one in the web UI.")
         self._genai = genai
-        self.model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        self._key = key
+        self.model = model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        self._configure()
+
+    def _configure(self):
+        # google-generativeai keys the client globally, so re-assert ours before each
+        # call — otherwise a second player's key would hijack the first player's.
+        # ponytail: still racy under *simultaneous* calls with different keys; move to
+        # the google-genai SDK (per-client key) if you ever serve more than a table.
+        self._genai.configure(api_key=self._key)
 
     def _contents(self, history: list) -> list:
         # Gemini uses role "model" for the assistant and wraps text in `parts`.
@@ -54,6 +66,7 @@ class GeminiProvider:
 
     async def complete(self, system: str, history: list, user: str) -> str:
         import asyncio
+        self._configure()
         model = self._genai.GenerativeModel(self.model, system_instruction=system)
         contents = self._contents(history) + [{"role": "user", "parts": [user]}]
         resp = await asyncio.to_thread(model.generate_content, contents)
@@ -62,6 +75,7 @@ class GeminiProvider:
     async def transcribe(self, audio_base64: str) -> str:
         import asyncio
         import base64
+        self._configure()
         audio = base64.b64decode(audio_base64)
         model = self._genai.GenerativeModel(self.model)
         resp = await asyncio.to_thread(
@@ -77,16 +91,17 @@ class OpenAICompatProvider:
     OpenAI itself, or a proxy. One class, base_url picks the target."""
     supports_audio = False  # local text models don't do STT; voice input needs Gemini
 
-    def __init__(self, preset: str):
+    def __init__(self, preset: str, api_key: str | None = None,
+                 model: str | None = None, base_url: str | None = None):
         from openai import OpenAI  # lazy: only imported when selected
         url_env, url_default, local_key, model_env, model_default = _PRESETS[preset]
-        base_url = os.getenv(url_env, url_default)
+        base_url = base_url or os.getenv(url_env, url_default)
         # Cloud OpenAI needs a real key; local servers accept any non-empty string.
-        api_key = local_key or os.getenv("OPENAI_API_KEY")
+        api_key = api_key or local_key or os.getenv("OPENAI_API_KEY")
         if not api_key:
-            raise RuntimeError(f"OPENAI_API_KEY is not set (LLM_PROVIDER={preset}).")
+            raise RuntimeError("No OpenAI API key — set OPENAI_API_KEY, or enter one in the web UI.")
         self.name = preset
-        self.model = os.getenv(model_env, model_default)
+        self.model = model or os.getenv(model_env, model_default)
         self._client = OpenAI(base_url=base_url, api_key=api_key)
 
     async def complete(self, system: str, history: list, user: str) -> str:
@@ -100,11 +115,39 @@ class OpenAICompatProvider:
         return (resp.choices[0].message.content or "").strip()
 
 
-def get_provider(name: str | None = None):
-    """Build the provider named by `name` or $LLM_PROVIDER (default: gemini)."""
+def get_provider(name: str | None = None, api_key: str | None = None,
+                 model: str | None = None, base_url: str | None = None):
+    """Build the provider named by `name` or $LLM_PROVIDER (default: gemini).
+    Any credential passed here wins over the environment — that's how a key typed
+    into the web UI reaches the model without ever being stored on the server."""
     name = (name or os.getenv("LLM_PROVIDER", DEFAULT_PROVIDER)).lower()
     if name == "gemini":
-        return GeminiProvider()
+        return GeminiProvider(api_key, model)
     if name in _PRESETS:
-        return OpenAICompatProvider(name)
+        return OpenAICompatProvider(name, api_key, model, base_url)
     raise RuntimeError(f"Unknown LLM_PROVIDER={name!r}. Use one of: gemini, ollama, lmstudio, openai.")
+
+
+if __name__ == "__main__":
+    # Credential precedence: explicit argument (what the web UI sends) beats the
+    # environment, which beats the preset default. Needs `openai` installed; makes
+    # no network call — constructing a client doesn't talk to anyone.
+    saved = os.environ.get("OPENAI_API_KEY")
+    os.environ["OPENAI_API_KEY"] = "env-key"
+
+    p = get_provider("openai", api_key="ui-key", model="m", base_url="http://proxy/v1")
+    assert p._client.api_key == "ui-key" and p.model == "m", p.model
+    assert get_provider("openai")._client.api_key == "env-key"   # falls back to .env
+    assert get_provider("ollama").model == "llama3.1"            # local preset default
+    assert get_provider("ollama", model="mistral").model == "mistral"
+
+    del os.environ["OPENAI_API_KEY"]
+    try:
+        get_provider("openai")
+        raise AssertionError("a cloud provider with no key anywhere must refuse")
+    except RuntimeError:
+        pass
+    assert get_provider("ollama")._client.api_key == "ollama"    # local needs no key
+    if saved is not None:
+        os.environ["OPENAI_API_KEY"] = saved
+    print("providers OK")

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320" role="img" aria-label="Cyberpunk RED">
+  <defs>
+    <radialGradient id="cdisc" cx="42%" cy="36%" r="80%">
+      <stop offset="0%" stop-color="#141d2c"/><stop offset="55%" stop-color="#0f1622"/><stop offset="100%" stop-color="#080b12"/>
+    </radialGradient>
+    <linearGradient id="cring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5d90a"/><stop offset="55%" stop-color="#ff2e88"/><stop offset="100%" stop-color="#ff003c"/>
+    </linearGradient>
+    <filter id="cglow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <circle cx="160" cy="160" r="150" fill="url(#cdisc)"/>
+  <circle cx="160" cy="160" r="149" fill="none" stroke="#1c2a44" stroke-width="2"/>
+  <circle cx="160" cy="160" r="138" fill="none" stroke="url(#cring)" stroke-width="4"/>
+  <circle cx="160" cy="160" r="128" fill="none" stroke="#f5d90a" stroke-width="1.4" stroke-dasharray="2 10" opacity="0.7"/>
+  <g stroke="#f5d90a" stroke-width="2" fill="none" opacity="0.8">
+    <path d="M160 108 V72 M146 72 h28"/>
+    <path d="M160 212 V248 M146 248 h28"/>
+    <path d="M108 160 H72 M72 146 v28"/>
+    <path d="M212 160 H248 M248 146 v28"/>
+    <path d="M122 122 L94 94 M94 94 h-14 M94 94 v-14"/>
+    <path d="M198 198 L226 226 M226 226 h14 M226 226 v14"/>
+  </g>
+  <g fill="#ff2e88"><circle cx="72" cy="72" r="4"/><circle cx="248" cy="248" r="4"/><circle cx="72" cy="248" r="3"/><circle cx="248" cy="72" r="3"/></g>
+  <rect x="110" y="110" width="100" height="100" rx="10" fill="#0d1420" stroke="#f5d90a" stroke-width="3"/>
+  <g fill="#f5d90a">
+    <rect x="126" y="98" width="8" height="13"/><rect x="148" y="98" width="8" height="13"/><rect x="170" y="98" width="8" height="13"/><rect x="192" y="98" width="8" height="13" fill="#ff2e88"/>
+    <rect x="126" y="209" width="8" height="13"/><rect x="148" y="209" width="8" height="13" fill="#ff2e88"/><rect x="170" y="209" width="8" height="13"/><rect x="192" y="209" width="8" height="13"/>
+    <rect x="98" y="126" width="13" height="8"/><rect x="98" y="148" width="13" height="8" fill="#ff2e88"/><rect x="98" y="170" width="13" height="8"/><rect x="98" y="192" width="13" height="8"/>
+    <rect x="209" y="126" width="13" height="8"/><rect x="209" y="148" width="13" height="8"/><rect x="209" y="170" width="13" height="8" fill="#ff2e88"/><rect x="209" y="192" width="13" height="8"/>
+  </g>
+  <g stroke="#f5d90a" stroke-width="1.6" fill="none" opacity="0.7">
+    <path d="M130 130 h22 v20 M190 130 h-22 v20 M130 190 h22 v-20 M190 190 h-22 v-20"/>
+  </g>
+  <g fill="#f5d90a" opacity="0.85"><circle cx="130" cy="130" r="3"/><circle cx="190" cy="130" r="3"/><circle cx="130" cy="190" r="3"/><circle cx="190" cy="190" r="3"/></g>
+  <g filter="url(#cglow)">
+    <rect x="142" y="142" width="36" height="36" rx="3" transform="rotate(45 160 160)" fill="#0d1420" stroke="#ff2e88" stroke-width="2.5"/>
+    <path d="M167 143 l-16 22 h10 l-7 17 18 -24 h-10 z" fill="#f5d90a"/>
+  </g>
+  <rect x="72" y="158" width="176" height="2.6" fill="#ff2e88" opacity="0.4"/>
+</svg>

@@ -4,9 +4,9 @@
   <p><strong>An open-source AI Game Master you self-host — and can run 100% locally. The model narrates; a real RNG rolls the dice.</strong></p>
 </div>
 
-Most "AI dungeon master" toys let the model type *"you rolled a 17"* — which means the model quietly decides your fate. **AetherTable** doesn't. It runs a real tabletop session with an AI DM — or an AI *player* at your table — across five real systems, and every die is rolled **server-side by an actual RNG**; the model only ever *asks* to roll. Play by text or voice, on a frontier model or a local 7B.
+Most "AI dungeon master" toys let the model type *"you rolled a 17"* — which means the model quietly decides your fate. **AetherTable** doesn't. It runs a real tabletop session with an AI DM — or an AI *player* at your table — across five real systems, and every die is rolled **server-side by an actual RNG**; the model only ever *asks* to roll. Play in the browser or in your terminal, by text or voice, on a frontier model or a local 7B.
 
-Built with **Python** — runs on Google Gemini, or fully offline via **Ollama** / **LM Studio**.
+Built with **Python** and **React** — runs on Google Gemini, or fully offline via **Ollama** / **LM Studio**.
 
 ---
 
@@ -14,10 +14,11 @@ Built with **Python** — runs on Google Gemini, or fully offline via **Ollama**
 
 - **The AI can't cheat the dice.** The model never invents a number. When a roll is needed it emits a tag — `[[ROLL:1d20+5]]` — and the *server* rolls with a real RNG, then substitutes the result. The die is honest by construction.
 - **Five real systems, real math.** Dungeons & Dragons 5e · Pathfinder 2e · Call of Cthulhu 7e · Cyberpunk RED · Ordem Paranormal — each with its authentic resolution (roll-under percentile, exploding d10s, keep-highest attribute pools), not a generic "roll a d20."
+- **No keys baked in — bring your own.** This repo ships with no API key and never stores one. You pick a backend in the web UI and paste your own key; it stays in your browser. Or pick a local model and need no key at all.
 - **Runs on your machine.** Point it at Ollama or LM Studio and it plays fully offline — no API bill, nothing leaves the box. Prefer the cloud? Gemini and OpenAI-compatible endpoints work too.
 - **DM or player.** The AI can run the world, or join your party and play one character — declaring actions and waiting on the DM like everyone else.
 - **Remembers long sagas.** A live window keeps recent turns verbatim; older turns are folded into a rolling summary instead of being forgotten.
-- **Voice-native (optional).** Speak to your DM and hear it reply (via Gemini + gTTS). Muted text play is the default.
+- **A full web client.** Character creation with per-system attributes and derived stats, a live character sheet, five themes that re-skin the whole app, EN/PT-BR, and voice play.
 - **Ships with evals.** A tiny harness scores whether a model keeps the dice contract and stays in character — so you can measure a local 7B against a frontier model.
 
 ---
@@ -27,40 +28,83 @@ Built with **Python** — runs on Google Gemini, or fully offline via **Ollama**
 ```bash
 git clone https://github.com/IPedrax/AetherTable
 cd AetherTable
-pip install -r requirements.txt
-cp .env.example .env            # ships with LLM_PROVIDER=ollama
 
-# spin up a local model
+# spin up a local model (free, offline)
 ollama serve
 ollama pull llama3.1
 
-python play.py                  # play in your terminal
+docker compose up --build      # then open http://localhost:8080
 ```
 
-Prefer the cloud? Set `LLM_PROVIDER=gemini` and `GOOGLE_API_KEY` in `.env` (this also unlocks voice input).
+Prefer to run it without Docker:
+
+```bash
+pip install -r requirements.txt
+uvicorn server:app --reload           # the engine, on :8000
+
+cd web && npm install && npm run dev  # the web client, on :5173
+```
+
+No `.env` needed for the web client — choose a backend and paste a key (if the backend needs one) on the **Engine Settings** screen. To play in the terminal instead, see [Play](#-play).
+
+---
+
+## <img src="assets/icons/key.svg" width="20" align="absmiddle" alt="" /> Keys stay yours
+
+There is no API key in this repository, and the server has none of its own.
+
+- Pick a backend in the UI. **Ollama** and **LM Studio** run on your machine and need no key whatsoever.
+- For a cloud backend, paste your own key. It's kept in **your browser's** `localStorage` and sent with each turn, used to build that one provider and then dropped — never written to disk, never logged, never shared between players.
+- Self-hosting for yourself only? Put the key in `.env` instead (see [`.env.example`](.env.example)) and leave the UI field blank — the server falls back to the environment. This is what `play.py` and the CLI evals use.
+
+Anything you type still reaches whichever model you chose, so a cloud backend sees your session; a local one doesn't. If you expose the engine beyond localhost, put it behind your own auth — it deliberately ships with none.
 
 ---
 
 ## <img src="assets/icons/layers.svg" width="20" align="absmiddle" alt="" /> Providers
 
-| `LLM_PROVIDER` | Backend | Notes |
+| Backend | Key needed | Notes |
 |---|---|---|
-| `ollama` | [Ollama](https://ollama.com) (local) | free, offline, default |
-| `lmstudio` | [LM Studio](https://lmstudio.ai) (local) | free, offline |
-| `gemini` | Google Gemini (cloud) | also enables voice input |
-| `openai` | OpenAI / any compatible endpoint | cloud or proxy |
+| [Ollama](https://ollama.com) (local) | no | free, offline, default |
+| [LM Studio](https://lmstudio.ai) (local) | no | free, offline |
+| Google Gemini (cloud) | yes | also the only backend that does voice input |
+| OpenAI / any compatible endpoint | yes | cloud or proxy |
 
 Ollama and LM Studio both speak the OpenAI API, so one small provider class covers every local and cloud backend. Adding another is a ~20-line class in [`aethertable/providers.py`](aethertable/providers.py).
+
+In the terminal the same choice is made with `LLM_PROVIDER=ollama | lmstudio | gemini | openai` in `.env`.
+
+> Running the engine in Docker while Ollama runs on your host? Use `http://host.docker.internal:11434/v1` as the endpoint — `localhost` would point at the container.
+
+---
+
+## <img src="assets/icons/server.svg" width="20" align="absmiddle" alt="" /> The web client
+
+```bash
+cd web && npm run dev
+```
+
+- **Engine Settings** — pick a backend, model, and endpoint; paste a key only if the backend needs one.
+- **Campaign setup** — the AI runs the world as DM, or joins your party as a player while you DM.
+- **Character creation** — each system brings its own attributes, classes/ancestries, skills, and derived stats (D&D hit points, Cyberpunk RED Humanity, Ordem PV/PE/Sanity, CoC Sanity and damage bonus). Let the AI roll one up for you, then edit it.
+- **The table** — narration on parchment with resolved rolls inline, a live character sheet, push-to-talk voice (Gemini), and spoken replies when unmuted.
+- **Five themes**, one per system, applied app-wide — and **EN / PT-BR**, toggled with `Alt+B`.
+
+The engine underneath is REST + WebSocket with **no accounts, no quotas, no database** — session history lives in memory for the life of the connection. Send `{"type":"message","content":"I open the door","rpgSystem":"coc","settings":{…}}` to `/ws` and stream back narration (and audio, if unmuted).
 
 ---
 
 ## <img src="assets/icons/terminal.svg" width="20" align="absmiddle" alt="" /> Play
+
+No browser required — the terminal client is the zero-setup demo:
 
 ```bash
 python play.py                     # AI Dungeon Master, D&D 5e
 python play.py --system cyberpunk  # dnd5e | pathfinder | coc | enigma | cyberpunk
 python play.py --role player       # flip it: the AI joins your party, you DM
 ```
+
+It reads `LLM_PROVIDER` and the matching key from `.env`.
 
 ---
 
@@ -76,16 +120,6 @@ One parser covers every supported mechanic:
 | `1d100` | roll-under percentile | Call of Cthulhu |
 | `1d10!+7` | exploding die | Cyberpunk RED |
 | `3d20kh1` | keep highest of a pool | Ordem Paranormal |
-
----
-
-## <img src="assets/icons/server.svg" width="20" align="absmiddle" alt="" /> Web server (optional)
-
-```bash
-uvicorn server:app --reload
-```
-
-REST + WebSocket, **no accounts, no quotas, no database** — the self-host reference. Send `{"type":"message","content":"I open the door","rpgSystem":"coc"}` to `/ws` and stream back narration (and audio, if unmuted). Wrap it with your own auth and storage to build a product; the core deliberately ships without them.
 
 ---
 
@@ -111,25 +145,32 @@ aethertable/
   memory.py       rolling-window + summary memory (pure, self-tested)
   evals.py        behavioral evals for the dice + character contracts
 play.py           terminal client (zero-setup demo)
-server.py         optional FastAPI WebSocket + REST server
+server.py         FastAPI WebSocket + REST engine — no key of its own
+web/              React + Vite client
+  src/settings.ts       bring-your-own-key store (localStorage)
+  src/data/            per-system character models, skills, derived stats
+  src/components/      landing · settings · setup · character creator · sheet · table
+  src/i18n.tsx         EN / PT-BR
 ```
 
-The pure modules self-test with no network:
+Self-tests, no network:
 
 ```bash
-python -m aethertable.dice     # -> dice OK
-python -m aethertable.memory   # -> memory OK
+python -m aethertable.dice        # -> dice OK
+python -m aethertable.memory      # -> memory OK
+python -m aethertable.providers   # -> providers OK  (credential precedence)
 ```
 
 ---
 
 ## <img src="assets/icons/map.svg" width="20" align="absmiddle" alt="" /> Roadmap — good first issues
 
-- [ ] React reference web UI
+- [x] React reference web UI
 - [ ] Local voice input via Whisper (STT for Ollama/LM Studio)
 - [ ] More systems: Blades in the Dark, Mothership, FATE
 - [ ] Token streaming over the WebSocket
 - [ ] Optional SQLite persistence adapter for the server
+- [ ] Save / export a campaign transcript from the browser
 
 Contributions welcome — pick one, open a PR.
 
