@@ -188,3 +188,6 @@ MIT © 2026 Pedro Medeiros
   Built by <strong>Pedro Medeiros</strong> — science-fiction author &amp; AI engineer.<br/>
   <a href="https://ipedrax.com.br">ipedrax.com.br</a> · <em>The Harvest of Minds</em>
 </div>
+---
+
+Built by [Pedro Medeiros](https://ipedrax.com.br). I build production LLM applications for companies too: multi-provider backends, the infrastructure under them, and the billing on top. Available for contract work, remote from Brazil on US hours. [pedro.medeiros@ipedrax.com.br](mailto:pedro.medeiros@ipedrax.com.br)
