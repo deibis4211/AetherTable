@@ -17,7 +17,9 @@ and the server falls back to .env, which is what play.py and the CLI evals use.
               recv {"type": "text_response" | "transcription" | "audio_response" | "error"}
 """
 import json
+from datetime import datetime
 from functools import lru_cache
+from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +35,42 @@ load_dotenv()
 
 LIVE_TAIL = 60          # turns kept verbatim in context
 SUMMARIZE_CHUNK = 20    # fold the oldest N into a running summary on overflow
+SAVES_DIR = Path(__file__).resolve().parent / "saves"
+CURRENT_SAVE = SAVES_DIR / "current_campaign.json"
+
+
+def _save_campaign_to_disk(ai_role: str, rpg_system: str, character: dict | None,
+                           history: list, summary: str,
+                           world_notes: str = "", dm_instructions: str = "") -> None:
+    try:
+        SAVES_DIR.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "aiRole": ai_role.lower(),
+            "rpgSystem": rpg_system,
+            "character": character,
+            "worldNotes": world_notes,
+            "dmInstructions": dm_instructions,
+            "history": history,
+            "summary": summary,
+            "updatedAt": datetime.now().isoformat(timespec="seconds"),
+        }
+        CURRENT_SAVE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as e:
+        print(f"[save] failed to write disk backup: {e}", flush=True)
+
+
+def _archive_current_save() -> str | None:
+    try:
+        if not CURRENT_SAVE.exists():
+            return None
+        SAVES_DIR.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        dest = SAVES_DIR / f"campaign_{stamp}.json"
+        CURRENT_SAVE.replace(dest)
+        return dest.name
+    except Exception as e:
+        print(f"[save] failed to archive campaign: {e}", flush=True)
+        return None
 
 app = FastAPI(title="AetherTable")
 app.add_middleware(
@@ -66,6 +104,22 @@ async def roll(dice: str):
     return roll_dice(dice)
 
 
+@app.get("/api/session")
+async def get_saved_session():
+    if not CURRENT_SAVE.exists():
+        return {"session": None}
+    try:
+        return {"session": json.loads(CURRENT_SAVE.read_text(encoding="utf-8"))}
+    except Exception as e:
+        return {"session": None, "error": str(e)}
+
+
+@app.post("/api/session/archive")
+async def archive_saved_session():
+    archived = _archive_current_save()
+    return {"archived": archived}
+
+
 @app.post("/api/generate-character")
 async def generate_character_endpoint(request: dict):
     try:
@@ -81,12 +135,19 @@ async def generate_character_endpoint(request: dict):
 def _character_context(character: dict | None) -> str:
     if not character:
         return ""
-    return (
-        f"Name: {character.get('name')}\n"
-        f"Class: {character.get('class')}\n"
-        f"Race: {character.get('race')}\n"
-        f"Stats: {character.get('stats')}"
-    )
+    lines = [
+        f"Name: {character.get('name')}",
+        f"Class: {character.get('class')}",
+        f"Race: {character.get('race')}",
+        f"Stats: {character.get('stats')}",
+    ]
+    backstory = (character.get("backstory") or "").strip()
+    if backstory:
+        lines.append(f"Backstory: {backstory}")
+    notes = (character.get("notes") or "").strip()
+    if notes:
+        lines.append(f"Extra Character Details (traits, gear, abilities, secrets): {notes}")
+    return "\n".join(lines)
 
 
 @app.websocket("/ws")
@@ -101,45 +162,91 @@ async def websocket_endpoint(websocket: WebSocket):
             except json.JSONDecodeError:
                 continue
             mtype = data.get("type")
+            if mtype == "sync_history":
+                raw_history = data.get("history") or []
+                history = [
+                    {
+                        "role": "assistant" if h.get("role") in ("ai", "assistant") else "user",
+                        "content": str(h.get("content", "")),
+                    }
+                    for h in raw_history
+                    if h.get("role") in ("user", "ai", "assistant") and h.get("content")
+                ]
+                summary = ""
+                print(f"[ws] synced {len(history)} messages from client", flush=True)
+                continue
             if mtype not in ("message", "audio_input"):
                 continue
+
+            settings = data.get("settings") or {}
+            print(
+                f"[ws] recv type={mtype} provider={settings.get('provider')!r} "
+                f"model={settings.get('model')!r}",
+                flush=True,
+            )
 
             # Settings ride along with every message, so changing provider or key
             # mid-session just works — no reconnect, no server state to invalidate.
             try:
-                gm = engine_for(data.get("settings"))
+                gm = engine_for(settings)
             except Exception as e:
+                print(f"[ws] engine error: {e}", flush=True)
                 await websocket.send_json({"type": "error", "content": str(e)})
                 continue
 
-            ai_role = data.get("aiRole", "dm").upper()
-            rpg_system = data.get("rpgSystem", "dnd5e")
+            ai_role = (data.get("aiRole") or "dm").upper()
+            rpg_system = data.get("rpgSystem") or "dnd5e"
             is_muted = data.get("isMuted", True)
+            world_notes = (data.get("worldNotes") or "").strip()
+            dm_instructions = (data.get("dmInstructions") or "").strip()
             system_prompt = get_system_prompt(ai_role, _character_context(data.get("character")), rpg_system)
+            if world_notes:
+                system_prompt += (
+                    "\n\nWORLD & CAMPAIGN LORE (canon established by the player — respect and weave into the story):\n"
+                    f"{world_notes}"
+                )
+            if dm_instructions:
+                system_prompt += (
+                    "\n\nPLAYER INSTRUCTIONS FOR THE DM (follow strictly on every turn):\n"
+                    f"{dm_instructions}"
+                )
             if summary:
                 system_prompt += f"\n\nSTORY SO FAR (your memory of this saga):\n{summary}"
 
-            if mtype == "audio_input":
-                result = await gm.process_audio_input(
-                    data.get("content"), system_prompt, history, generate_audio=not is_muted
+            try:
+                resolve_rolls = (ai_role == "DM")
+                if mtype == "audio_input":
+                    result = await gm.process_audio_input(
+                        data.get("content"), system_prompt, history,
+                        generate_audio=not is_muted, resolve_rolls=resolve_rolls,
+                    )
+                    user_text = result["transcription"]
+                    response_text = result["response_text"]
+                    audio_response = result["audio_response"]
+                    await websocket.send_json({"type": "transcription", "content": user_text})
+                else:
+                    user_text = data.get("content", "")
+                    response_text = await gm.generate(
+                        user_text, system_prompt, history, resolve_rolls=resolve_rolls
+                    )
+                    audio_response = await gm.text_to_speech_b64(response_text) if not is_muted else ""
+
+                history.append({"role": "user", "content": user_text})
+                history.append({"role": "assistant", "content": response_text})
+                dropped = memory.take_overflow(history, LIVE_TAIL, SUMMARIZE_CHUNK)
+                if dropped:
+                    summary = await gm.summarize(summary, memory.format_turns(dropped))
+
+                _save_campaign_to_disk(
+                    ai_role, rpg_system, data.get("character"), history, summary,
+                    world_notes=world_notes, dm_instructions=dm_instructions,
                 )
-                user_text = result["transcription"]
-                response_text = result["response_text"]
-                audio_response = result["audio_response"]
-                await websocket.send_json({"type": "transcription", "content": user_text})
-            else:
-                user_text = data.get("content", "")
-                response_text = await gm.generate(user_text, system_prompt, history)
-                audio_response = await gm.text_to_speech_b64(response_text) if not is_muted else ""
-
-            history.append({"role": "user", "content": user_text})
-            history.append({"role": "assistant", "content": response_text})
-            dropped = memory.take_overflow(history, LIVE_TAIL, SUMMARIZE_CHUNK)
-            if dropped:
-                summary = await gm.summarize(summary, memory.format_turns(dropped))
-
-            await websocket.send_json({"type": "text_response", "content": response_text})
-            if audio_response:
-                await websocket.send_json({"type": "audio_response", "content": audio_response})
+                print(f"[ws] sent text_response ({len(response_text)} chars)", flush=True)
+                await websocket.send_json({"type": "text_response", "content": response_text})
+                if audio_response:
+                    await websocket.send_json({"type": "audio_response", "content": audio_response})
+            except Exception as e:
+                print(f"[ws] turn error: {type(e).__name__}: {e}", flush=True)
+                await websocket.send_json({"type": "error", "content": f"{type(e).__name__}: {e}"})
     except WebSocketDisconnect:
-        pass
+        print("[ws] client disconnected", flush=True)

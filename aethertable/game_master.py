@@ -17,7 +17,9 @@ from .providers import get_provider
 _ROLL_RE = re.compile(r"\[\[ROLL:(.*?)\]\]")
 _ROLL_REMINDER = (
     "\n\n[SYSTEM REMINDER: To roll dice you MUST output the tag [[ROLL:expression]] "
-    "(e.g. [[ROLL:1d20+5]]). Never invent, predict, or narrate the number yourself.]"
+    "(e.g. [[ROLL:1d20+5]]) and STOP your response right after the tag so the server "
+    "can roll and show you the real number. Never invent, predict, or narrate the "
+    "outcome of a roll before seeing its real result.]"
 )
 
 
@@ -57,7 +59,8 @@ class GameMasterAI:
                     raise
                 print(f"[gm] retry {attempt}: {e}", flush=True)
 
-    async def generate(self, prompt: str, system_instruction: str, history: list | None = None) -> str:
+    async def generate(self, prompt: str, system_instruction: str,
+                       history: list | None = None, resolve_rolls: bool = True) -> str:
         """One turn of narration. The model may emit [[ROLL:expr]]; we resolve it
         server-side so the die is real. `history` is [{"role", "content"}]."""
         history = history or []
@@ -65,7 +68,36 @@ class GameMasterAI:
             text = await self._complete(system_instruction, history, prompt + _ROLL_REMINDER)
         except Exception as e:
             return f"(The aether flickers — {e})"
-        return _ROLL_RE.sub(_replace_roll, text.strip())
+        raw = text.strip()
+        matches = list(_ROLL_RE.finditer(raw))
+
+        if resolve_rolls and matches:
+            # Discard anything the model pre-wrote after the last [[ROLL:...]] tag
+            # before seeing the real die result — this prevents both pre-hallucinated
+            # outcomes and duplicated paragraphs when we ask for the real outcome.
+            prefix = raw[:matches[-1].end()].strip()
+            resolved = _ROLL_RE.sub(_replace_roll, prefix)
+            followup_history = list(history) + [
+                {"role": "user", "content": prompt},
+                {"role": "assistant", "content": resolved},
+            ]
+            followup_prompt = (
+                "[SYSTEM: The server has rolled the dice and filled in the exact results "
+                "shown in brackets at the end of your previous message (e.g. [1d20+2 -> 14]). "
+                "Continue directly from that roll and narrate the immediate outcome and "
+                "consequences based on those exact numbers, in the same language. "
+                "Do NOT repeat any earlier narration or re-roll the same check.]"
+            )
+            try:
+                outcome = await self._complete(system_instruction, followup_history, followup_prompt)
+                outcome = _ROLL_RE.sub(_replace_roll, outcome.strip())
+                if outcome:
+                    resolved = f"{resolved}\n\n{outcome}"
+            except Exception as e:
+                print(f"[gm] roll follow-up failed: {e}", flush=True)
+            return resolved
+
+        return _ROLL_RE.sub(_replace_roll, raw)
 
     async def summarize(self, prior_summary: str, new_events: str) -> str:
         """Fold events aging out of the live window into the running saga memory.
@@ -138,9 +170,12 @@ Bard/Sorcerer/Warlock: CHA). Primary stat around 15-17."""
             return "(unintelligible)"
 
     async def process_audio_input(self, audio_base64: str, system_instruction: str,
-                                  history: list, generate_audio: bool = True) -> dict:
+                                  history: list, generate_audio: bool = True,
+                                  resolve_rolls: bool = True) -> dict:
         transcription = await self.transcribe(audio_base64)
-        response_text = await self.generate(transcription, system_instruction, history)
+        response_text = await self.generate(
+            transcription, system_instruction, history, resolve_rolls=resolve_rolls
+        )
         audio_response = await self.text_to_speech_b64(response_text) if generate_audio else ""
         return {
             "transcription": transcription,

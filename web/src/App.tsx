@@ -9,11 +9,15 @@ import SettingsPage from './components/SettingsPage';
 import CharacterCreator from './components/CharacterCreator';
 import ErrorBoundary from './components/ErrorBoundary';
 
-// Wrapper to pass location state to GameSession
+// Wrapper so GameSession can read fresh location.state or fall back to saved session on reload
 const GameSessionWrapper = () => {
   const location = useLocation();
-  const { aiRole, rpgSystem, character } = location.state || { aiRole: 'dm', rpgSystem: 'dnd5e', character: null };
-  return <GameSession aiRole={aiRole} rpgSystem={rpgSystem} character={character} />;
+  const state = (location.state as {
+    aiRole?: 'dm' | 'player';
+    rpgSystem?: string;
+    character?: any;
+  } | null) || {};
+  return <GameSession aiRole={state.aiRole} rpgSystem={state.rpgSystem} character={state.character} />;
 };
 
 const App: React.FC = () => {

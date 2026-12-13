@@ -10,6 +10,26 @@ Built with **Python** and **React** — runs on Google Gemini, or fully offline 
 
 ---
 
+## What's New in This Fork
+
+This fork builds on top of [`IPedrax/AetherTable`](https://github.com/IPedrax/AetherTable) with quality-of-life, campaign persistence, dice UX, and customization improvements:
+
+- **Automatic campaign persistence & disk backup (`saves/`):**
+  - Your character, chronicle messages, world lore, and DM instructions are automatically saved in the browser (`localStorage`) and backed up to disk on the server (`saves/current_campaign.json`) after every turn.
+  - Refreshing the page (`F5`), closing/reopening the tab, or restarting the backend preserves your campaign — the **Continue Campaign** button on the landing screen restores everything and syncs the full history back to the engine via WebSocket (`sync_history`), with automatic fallback to `GET /api/session` if browser storage was cleared.
+  - Starting a new campaign automatically archives the previous disk save to `saves/campaign_YYYYMMDD_HHMMSS.json` (`POST /api/session/archive`) instead of overwriting it.
+- **Interactive in-chat dice roller & automatic DM roll resolution:**
+  - Added a **Roll Dice (`🎲`)** bar directly inside the table UI with quick dice presets, clickable ability-modifier chips (for D&D 5e / Pathfinder 2e characters), and custom dice expressions powered by the server's real RNG (`POST /api/roll/{dice}`).
+  - When the AI Dungeon Master emits `[[ROLL:...]]`, the engine truncates any pre-hallucinated outcome after the roll tag, resolves the real die server-side, and immediately prompts the DM to narrate the true consequence in the same turn (while keeping `AI = Player` mode waiting for the human DM).
+- **Rich character backstory, extra traits, World & Lore, and live DM rules:**
+  - Wired **Backstory** and **Character Extra Details** (gear, traits, abilities, secrets) into character creation, the live **Character Sheet**, and the system prompt sent to the model.
+  - Added a live **Lore & Rules** drawer inside the game session so you can edit **DM Instructions** (language, tone, pacing, roll rules), **World & Lore**, and character notes mid-campaign — changes save automatically and apply on your very next turn.
+- **Smoother session UX & updated Gemini default:**
+  - The DM now opens the scene automatically upon starting a new campaign (matching `play.py`), with a live thinking indicator, auto-scroll to the latest message, a **Reconnect** button, and a React `StrictMode` WebSocket cleanup fix.
+  - Updated the default Google Gemini model from the deprecated `gemini-2.5-flash` to `gemini-3.5-flash-lite` (with automatic migration for existing browser settings and fallback in `providers.py`).
+
+---
+
 ## <img src="assets/icons/sparkles.svg" width="20" align="absmiddle" alt="" /> Why AetherTable
 
 - **The AI can't cheat the dice.** The model never invents a number. When a roll is needed it emits a tag — `[[ROLL:1d20+5]]` — and the *server* rolls with a real RNG, then substitutes the result. The die is honest by construction.
@@ -92,7 +112,7 @@ cd web && npm run dev
 - **The table** — narration on parchment with resolved rolls inline, a live character sheet, push-to-talk voice (Gemini), and spoken replies when unmuted.
 - **Five themes**, one per system, applied app-wide — and **EN / PT-BR**, toggled with `Alt+B`.
 
-The engine underneath is REST + WebSocket with **no accounts, no quotas, no database** — session history lives in memory for the life of the connection. Send `{"type":"message","content":"I open the door","rpgSystem":"coc","settings":{…}}` to `/ws` and stream back narration (and audio, if unmuted).
+The engine underneath is REST + WebSocket with **no accounts, no quotas, and no external database** — session history syncs automatically between the browser and local JSON backups in `saves/`. Send `{"type":"message","content":"I open the door","rpgSystem":"coc","settings":{…}}` to `/ws` and stream back narration (and audio, if unmuted).
 
 ---
 
@@ -150,8 +170,9 @@ play.py           terminal client (zero-setup demo)
 server.py         FastAPI WebSocket + REST engine — no key of its own
 web/              React + Vite client
   src/settings.ts       bring-your-own-key store (localStorage)
+  src/sessionStore.ts   auto-save + server disk backup recovery (localStorage + /api/session)
   src/data/            per-system character models, skills, derived stats
-  src/components/      landing · settings · setup · character creator · sheet · table
+  src/components/      landing · settings · setup · character creator · sheet · table · lore & rules
   src/i18n.tsx         EN / PT-BR
 ```
 

@@ -47,7 +47,10 @@ class GeminiProvider:
             raise RuntimeError("No Gemini API key — set GOOGLE_API_KEY, or enter one in the web UI.")
         self._genai = genai
         self._key = key
-        self.model = model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        resolved_model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        if resolved_model == "gemini-2.5-flash":
+            resolved_model = "gemini-3.5-flash-lite"
+        self.model = resolved_model
         self._configure()
 
     def _configure(self):

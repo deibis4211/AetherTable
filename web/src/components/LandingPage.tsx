@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Sword, Scroll, Skull, SlidersHorizontal, TriangleAlert } from 'lucide-react';
+import { Sword, Scroll, Skull, SlidersHorizontal, TriangleAlert, RotateCcw } from 'lucide-react';
 import { getActiveSystem, systemLogo } from '../theme';
 import { loadSettings, isConfigured, PROVIDERS } from '../settings';
+import { fetchServerSession, loadSession, saveSession, type SavedSession } from '../sessionStore';
 import { useT } from '../i18n';
 
 const LandingPage: React.FC = () => {
@@ -11,6 +12,22 @@ const LandingPage: React.FC = () => {
     const navigate = useNavigate();
     const settings = loadSettings();
     const ready = isConfigured(settings);
+    const [savedSession, setSavedSession] = useState<SavedSession | null>(() => loadSession());
+
+    useEffect(() => {
+        let cancelled = false;
+        fetchServerSession().then(serverSession => {
+            if (cancelled || !serverSession) return;
+            setSavedSession(prev => {
+                if (!prev || serverSession.messages.length > prev.messages.length) {
+                    saveSession(serverSession);
+                    return serverSession;
+                }
+                return prev;
+            });
+        });
+        return () => { cancelled = true; };
+    }, []);
 
     return (
         <div className="min-h-screen rpg-bg text-parchment flex flex-col items-center justify-center p-8 relative overflow-hidden">
@@ -50,14 +67,30 @@ const LandingPage: React.FC = () => {
                     <FeatureCard icon={<Skull size={34} />} title={t('Lethal Stakes')} desc={t('True peril awaits. Your choices — and your dice — decide your fate.')} />
                 </div>
 
-                <motion.button
-                    whileHover={{ scale: 1.04 }}
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => navigate(ready ? '/setup' : '/settings')}
-                    className="btn-rune px-12 py-4 text-2xl"
-                >
-                    {t(ready ? 'Enter the Realm' : 'Choose Your Engine')}
-                </motion.button>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                    {ready && savedSession && (
+                        <motion.button
+                            whileHover={{ scale: 1.04 }}
+                            whileTap={{ scale: 0.96 }}
+                            onClick={() => navigate('/game', { state: { resume: true } })}
+                            className="btn-rune px-10 py-4 text-xl flex items-center gap-3"
+                        >
+                            <RotateCcw size={20} />
+                            <span>
+                                {t('Continue Campaign')}
+                                {savedSession.character?.name ? ` · ${savedSession.character.name}` : ''}
+                            </span>
+                        </motion.button>
+                    )}
+                    <motion.button
+                        whileHover={{ scale: 1.04 }}
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => navigate(ready ? '/setup' : '/settings')}
+                        className={`${ready && savedSession ? 'btn-ghost px-8 py-4 text-lg' : 'btn-rune px-12 py-4 text-2xl'}`}
+                    >
+                        {t(ready ? (savedSession ? 'New Campaign' : 'Enter the Realm') : 'Choose Your Engine')}
+                    </motion.button>
+                </div>
 
                 {!ready && (
                     <p className="font-body text-sm text-parchment-dim/70 mt-5 italic max-w-md mx-auto">

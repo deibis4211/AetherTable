@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { rpgSystems, type RPGSystemDefinition } from '../data/rpgSystems';
 import { API_BASE } from '../config';
 import { loadSettings } from '../settings';
+import { saveSession } from '../sessionStore';
 import { setActiveSystem, systemLogo } from '../theme';
 import { Dice5, Save, ArrowLeft, Wand2, User, Shield } from 'lucide-react';
 import { useT } from '../i18n';
@@ -18,6 +19,10 @@ const CharacterCreator: React.FC = () => {
     const [charName, setCharName] = useState('');
     const [charClass, setCharClass] = useState('');
     const [charRace, setCharRace] = useState('');
+    const [charBackstory, setCharBackstory] = useState('');
+    const [charNotes, setCharNotes] = useState('');
+    const [worldNotes, setWorldNotes] = useState('');
+    const [dmInstructions, setDmInstructions] = useState('');
     const [stats, setStats] = useState<Record<string, number>>({});
     const [isGenerating, setIsGenerating] = useState(false);
     const [genError, setGenError] = useState('');
@@ -46,16 +51,30 @@ const CharacterCreator: React.FC = () => {
         }));
     };
 
-    const handleSave = () => {
+    const handleSave = async () => {
         const character = {
             name: charName,
             system: system.id,
             class: charClass,
             race: charRace,
+            backstory: charBackstory.trim(),
+            notes: charNotes.trim(),
             stats: stats,
         };
-        console.log("Character Created:", character);
-        navigate('/game', { state: { aiRole, rpgSystem: system.id, character } });
+        try {
+            await fetch(`${API_BASE}/api/session/archive`, { method: 'POST' });
+        } catch {
+            // Best-effort archive of previous disk save
+        }
+        saveSession({
+            aiRole,
+            rpgSystem: system.id,
+            character,
+            messages: [],
+            worldNotes: worldNotes.trim(),
+            dmInstructions: dmInstructions.trim(),
+        });
+        navigate('/game');
     };
 
     const handleAutoGenerate = async () => {
@@ -84,6 +103,7 @@ const CharacterCreator: React.FC = () => {
                 setCharName(data.name);
                 if (data.class) setCharClass(data.class);
                 if (data.race) setCharRace(data.race);
+                if (data.backstory) setCharBackstory(data.backstory);
                 if (data.stats) setStats(data.stats);
             }
         } catch (error) {
@@ -163,6 +183,50 @@ const CharacterCreator: React.FC = () => {
                                     </select>
                                 </div>
                             )}
+
+                            <div>
+                                <label className="block text-sm text-parchment-dim mb-2 uppercase tracking-widest">{t('Backstory')}</label>
+                                <textarea
+                                    rows={3}
+                                    value={charBackstory}
+                                    onChange={(e) => setCharBackstory(e.target.value)}
+                                    className="w-full bg-forest-base border border-forest-light text-parchment p-3 rounded focus:outline-none focus:border-gold-accent text-sm leading-relaxed resize-y"
+                                    placeholder={t('Origin, secrets, personality, goals…')}
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm text-parchment-dim mb-2 uppercase tracking-widest">{t('Character Extra Details')}</label>
+                                <textarea
+                                    rows={2}
+                                    value={charNotes}
+                                    onChange={(e) => setCharNotes(e.target.value)}
+                                    className="w-full bg-forest-base border border-forest-light text-parchment p-3 rounded focus:outline-none focus:border-gold-accent text-sm leading-relaxed resize-y"
+                                    placeholder={t('Inventory, special abilities, curses, contacts, flaws…')}
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm text-parchment-dim mb-2 uppercase tracking-widest">{t('World & Lore')}</label>
+                                <textarea
+                                    rows={2}
+                                    value={worldNotes}
+                                    onChange={(e) => setWorldNotes(e.target.value)}
+                                    className="w-full bg-forest-base border border-forest-light text-parchment p-3 rounded focus:outline-none focus:border-gold-accent text-sm leading-relaxed resize-y"
+                                    placeholder={t('Setting, factions, cities, NPCs, world rules…')}
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm text-parchment-dim mb-2 uppercase tracking-widest">{t('DM Instructions')}</label>
+                                <textarea
+                                    rows={2}
+                                    value={dmInstructions}
+                                    onChange={(e) => setDmInstructions(e.target.value)}
+                                    className="w-full bg-forest-base border border-forest-light text-parchment p-3 rounded focus:outline-none focus:border-gold-accent text-sm leading-relaxed resize-y"
+                                    placeholder={t('e.g. Always narrate in Spanish, gritty tone, ask me to roll instead of rolling for me…')}
+                                />
+                            </div>
                         </div>
 
                         <button

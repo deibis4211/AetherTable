@@ -50,7 +50,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
         label: 'Google Gemini — cloud',
         needsKey: true,
         voice: true,
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         baseUrl: '',
         hint: 'Your key is stored only in this browser. Gemini is also the only backend that can hear you speak.',
         keyUrl: 'https://aistudio.google.com/apikey',
@@ -81,7 +81,11 @@ export function loadSettings(): Settings {
         if (raw) {
             const s = JSON.parse(raw) as Partial<Settings>;
             if (s.provider && PROVIDERS[s.provider]) {
-                return { ...defaultsFor(s.provider), ...s } as Settings;
+                const merged = { ...defaultsFor(s.provider), ...s } as Settings;
+                if (merged.provider === 'gemini' && merged.model === 'gemini-2.5-flash') {
+                    merged.model = PROVIDERS.gemini.model;
+                }
+                return merged;
             }
         }
     } catch { /* unreadable or corrupt — fall through to the default */ }

@@ -7,6 +7,8 @@ export interface SheetCharacter {
     system?: string;
     class?: string;
     race?: string;
+    backstory?: string;
+    notes?: string;
     stats?: Record<string, number>;
 }
 
@@ -42,6 +44,22 @@ const CharacterSheet: React.FC<Props> = ({ character, systemId }) => {
                 </p>
                 <p className="font-serif text-[10px] text-gold-dim uppercase tracking-widest mt-0.5">{system.name}</p>
             </div>
+
+            {/* Backstory */}
+            {character.backstory && (
+                <div className="border-b border-gold-dim/30 pb-3">
+                    <p className="font-serif text-[10px] uppercase tracking-widest text-parchment-dim mb-1.5">{t('Backstory')}</p>
+                    <p className="font-body text-xs text-parchment/90 leading-relaxed whitespace-pre-wrap">{character.backstory}</p>
+                </div>
+            )}
+
+            {/* Extra Character Notes */}
+            {character.notes && (
+                <div className="border-b border-gold-dim/30 pb-3">
+                    <p className="font-serif text-[10px] uppercase tracking-widest text-parchment-dim mb-1.5">{t('Traits, Gear & Extra Details')}</p>
+                    <p className="font-body text-xs text-parchment/90 leading-relaxed whitespace-pre-wrap">{character.notes}</p>
+                </div>
+            )}
 
             {/* Attributes */}
             <div>
