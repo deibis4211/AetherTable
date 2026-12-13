@@ -35,7 +35,7 @@ export function loadSession(): SavedSession | null {
                 ? parsed.messages.filter(
                     (m): m is SavedMessage =>
                         !!m &&
-                        (m.role === 'user' || m.role === 'ai' || m.role === 'error') &&
+                        (m.role === 'user' || m.role === 'ai') &&
                         typeof m.text === 'string',
                 )
                 : [],
@@ -50,7 +50,8 @@ export function loadSession(): SavedSession | null {
 
 export function saveSession(session: Omit<SavedSession, 'updatedAt'>): void {
     try {
-        const payload: SavedSession = { ...session, updatedAt: Date.now() };
+        const cleanMessages = session.messages.filter(m => m.role === 'user' || m.role === 'ai');
+        const payload: SavedSession = { ...session, messages: cleanMessages, updatedAt: Date.now() };
         localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
     } catch {
         // Ignore storage quota / private mode failures

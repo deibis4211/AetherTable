@@ -84,6 +84,7 @@ const PT: Record<string, string> = {
     'Attuned': 'Sintonizado',
     'Attuning…': 'Sintonizando…',
     'Severed': 'Rompido',
+    'Reconnect': 'Reconectar',
     'Sheet': 'Ficha',
     'DM': 'Mestre',
     'Ally': 'Aliado',

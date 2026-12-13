@@ -5,7 +5,7 @@
 const DEV = import.meta.env.DEV;
 
 export const API_BASE: string =
-    (import.meta.env.VITE_API_BASE as string) ?? (DEV ? 'http://localhost:8000' : '');
+    (import.meta.env.VITE_API_BASE as string) ?? (DEV ? 'http://127.0.0.1:8000' : '');
 
 export function wsUrl(path: string): string {
     // '' means same-origin, so derive ws:// or wss:// from however the page loaded.

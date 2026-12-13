@@ -105,6 +105,8 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
     }, [rpgSystem]);
 
     const wsRef = useRef<WebSocket | null>(null);
+    const retryCountRef = useRef(0);
+    const pendingMessageRef = useRef<string | null>(null);
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const audioChunksRef = useRef<Blob[]>([]);
     const isMutedRef = useRef(isMuted);
@@ -162,11 +164,13 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
     useEffect(() => {
         if (isHydrating) return;
         let disposed = false;
+        let reconnectTimer: number | null = null;
         setConnectionStatus('connecting');
         const ws = new WebSocket(wsUrl('/ws'));
 
         ws.onopen = () => {
             if (disposed || wsRef.current !== ws) return;
+            retryCountRef.current = 0;
             setConnectionStatus('connected');
 
             const existing = messagesRef.current.filter(m => m.role === 'user' || m.role === 'ai');
@@ -176,7 +180,26 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
                     history: existing.map(m => ({ role: m.role, content: m.text })),
                 }));
                 hasOpenedRef.current = true;
-            } else if (!hasOpenedRef.current) {
+            }
+
+            if (pendingMessageRef.current) {
+                const pending = pendingMessageRef.current;
+                pendingMessageRef.current = null;
+                hasOpenedRef.current = true;
+                setMessages(prev => [...prev, { role: 'user', text: pending }]);
+                setIsThinking(true);
+                ws.send(JSON.stringify({
+                    isMuted: isMutedRef.current,
+                    aiRole,
+                    rpgSystem,
+                    character: characterRef.current,
+                    worldNotes: worldNotesRef.current,
+                    dmInstructions: dmInstructionsRef.current,
+                    settings,
+                    type: 'message',
+                    content: pending,
+                }));
+            } else if (existing.length === 0 && !hasOpenedRef.current) {
                 hasOpenedRef.current = true;
                 const opener = aiRole === 'dm'
                     ? 'Begin the session: set the opening scene and hook me in.'
@@ -196,10 +219,20 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
             }
         };
         ws.onclose = () => {
-            if (wsRef.current === ws) {
-                setConnectionStatus('disconnected');
-                setIsThinking(false);
+            if (disposed || wsRef.current !== ws) return;
+            setConnectionStatus('disconnected');
+            setIsThinking(false);
+            if (pendingMessageRef.current) {
+                const failed = pendingMessageRef.current;
+                pendingMessageRef.current = null;
+                setInputText(prev => prev || failed);
+                setMessages(prev => [...prev, { role: 'error', text: t('Connection lost. Is the engine running on the other end?') }]);
             }
+            const delay = Math.min(1000 * 2 ** retryCountRef.current, 5000);
+            retryCountRef.current += 1;
+            reconnectTimer = window.setTimeout(() => {
+                if (!disposed) setReconnectNonce(n => n + 1);
+            }, delay);
         };
         ws.onerror = (event) => console.error('WebSocket error:', event);
 
@@ -235,12 +268,32 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
 
         return () => {
             disposed = true;
+            if (reconnectTimer !== null) {
+                window.clearTimeout(reconnectTimer);
+            }
             if (wsRef.current === ws) {
                 wsRef.current = null;
             }
             ws.close();
         };
     }, [reconnectNonce, isHydrating]);
+
+    useEffect(() => {
+        if (isHydrating) return;
+        const wake = () => {
+            const state = wsRef.current?.readyState;
+            if (state !== WebSocket.OPEN && state !== WebSocket.CONNECTING) {
+                retryCountRef.current = 0;
+                setReconnectNonce(n => n + 1);
+            }
+        };
+        window.addEventListener('focus', wake);
+        window.addEventListener('online', wake);
+        return () => {
+            window.removeEventListener('focus', wake);
+            window.removeEventListener('online', wake);
+        };
+    }, [isHydrating]);
 
     const startRecording = async () => {
         try {
@@ -304,7 +357,12 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
         if (!trimmed || isThinking) return;
 
         if (wsRef.current?.readyState !== WebSocket.OPEN) {
-            setMessages(prev => [...prev, { role: 'error', text: t('Connection lost. Is the engine running on the other end?') }]);
+            pendingMessageRef.current = trimmed;
+            setIsThinking(true);
+            if (wsRef.current?.readyState !== WebSocket.CONNECTING) {
+                retryCountRef.current = 0;
+                setReconnectNonce(n => n + 1);
+            }
             return;
         }
 
@@ -555,9 +613,19 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
                                     <TriangleAlert size={12} /> {t('The aether refuses')}
                                 </p>
                                 <p className="font-body text-sm leading-relaxed text-parchment-dim">{msg.text}</p>
-                                <button onClick={() => navigate('/settings')} className="mt-2 text-xs text-gold-accent hover:text-gold-bright underline font-body">
-                                    {t('Engine Settings')}
-                                </button>
+                                <div className="mt-2 flex items-center gap-4">
+                                    {connectionStatus !== 'connected' && (
+                                        <button
+                                            onClick={() => { retryCountRef.current = 0; setReconnectNonce(n => n + 1); }}
+                                            className="text-xs text-gold-accent hover:text-gold-bright underline font-body"
+                                        >
+                                            {t('Reconnect')}
+                                        </button>
+                                    )}
+                                    <button onClick={() => navigate('/settings')} className="text-xs text-gold-accent hover:text-gold-bright underline font-body">
+                                        {t('Engine Settings')}
+                                    </button>
+                                </div>
                             </div>
                         ) : (
                             <div className="p-4 rounded-lg bg-forest-base/70 border border-forest-light shadow-lg">
