@@ -117,6 +117,67 @@ class GameMasterAI:
         except Exception:
             return prior_summary
 
+    async def recap_story(
+        self,
+        transcript: str,
+        mode: str = "quick",
+        character_context: str = "",
+        world_notes: str = "",
+        rpg_system: str = "dnd5e",
+    ) -> str:
+        """Generate a standalone story recap outside the DM chat — either a fast
+        structured recap ('quick') or a full literary book divided into chapters ('book')."""
+        context_parts = [f"RPG System: {rpg_system}"]
+        if character_context.strip():
+            context_parts.append(f"CHARACTER SHEET:\n{character_context.strip()}")
+        if world_notes.strip():
+            context_parts.append(f"WORLD & LORE:\n{world_notes.strip()}")
+        context_block = "\n\n".join(context_parts)
+
+        if mode == "book":
+            system = (
+                "You are an acclaimed fantasy and tabletop RPG novelist. "
+                "Your task is to adapt a campaign session transcript into a complete, "
+                "vivid, literary chronicle structured like a book divided into titled chapters. "
+                "Write strictly in the SAME LANGUAGE as the campaign transcript. "
+                "Never include raw dice rolls, game mechanics, or meta-commentary — weave "
+                "successes, mishaps, and narrow escapes naturally into the prose. "
+                "Stay faithful to every major event, character, twist, and relationship in the transcript."
+            )
+            prompt = (
+                f"{context_block}\n\n"
+                "CAMPAIGN TRANSCRIPT:\n"
+                f"{transcript}\n\n"
+                "Write the full story of this campaign so far as a literary book divided into "
+                "chapters (use Markdown: `# Book Title` and `## Chapter I — Title`, etc.). "
+                "Cover the entire arc from the opening scene to the latest event without skipping "
+                "key action beats, dialogue highlights, or emotional moments. "
+                "Write in the exact same language as the transcript."
+            )
+        else:
+            system = (
+                "You are an expert tabletop RPG chronicler. "
+                "Your task is to produce a crisp, well-structured recap of everything that "
+                "has happened in the campaign so far, useful both for catching up and for "
+                "carrying lore into a new act or campaign. "
+                "Write strictly in the SAME LANGUAGE as the campaign transcript. "
+                "Drop raw dice notation and keep facts accurate to the transcript."
+            )
+            prompt = (
+                f"{context_block}\n\n"
+                "CAMPAIGN TRANSCRIPT:\n"
+                f"{transcript}\n\n"
+                "Write a concise, clear Markdown recap with these sections (translated into the "
+                "same language as the transcript):\n"
+                "1. **Summary of Events** (chronological bullet points covering all key scenes and action)\n"
+                "2. **Allies, NPCs & Factions** (who they are and current status/relationships)\n"
+                "3. **Character Status, Gear & Resources** (notable items gained/lost, wounds, contacts)\n"
+                "4. **Open Threads & Next Objectives** (unresolved mysteries, threats, and goals)\n"
+                "Return only the Markdown recap."
+            )
+
+        return (await self._complete(system, [], prompt)).strip()
+
     async def generate_character(self, system: str, classes: list = None,
                                  races: list = None, stats_definition: list = None) -> dict:
         class_instruction = f"- class: Choose strictly one from this list: {classes}" if classes else "- class: A suitable class."

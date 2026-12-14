@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
     Mic, MicOff, Volume2, VolumeX, Send, ScrollText, X,
-    TriangleAlert, Dices, RotateCcw, RefreshCw, BookOpen,
+    TriangleAlert, Dices, RotateCcw, RefreshCw, BookOpen, BookMarked,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import CharacterSheet, { type SheetCharacter } from './CharacterSheet';
+import StoryRecapModal from './StoryRecapModal';
 import { API_BASE, wsUrl } from '../config';
 import { loadSettings, PROVIDERS } from '../settings';
 import { clearSession, fetchServerSession, loadSession, saveSession, type SavedMessage } from '../sessionStore';
@@ -90,6 +91,7 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
     const [isMuted, setIsMuted] = useState(true);
     const [showSheet, setShowSheet] = useState(false);
     const [showNotes, setShowNotes] = useState(false);
+    const [showRecap, setShowRecap] = useState(false);
     const [showDiceBar, setShowDiceBar] = useState(false);
     const [diceExpr, setDiceExpr] = useState(DEFAULT_DIE_BY_SYSTEM[rpgSystem] ?? '1d20');
     const [diceError, setDiceError] = useState('');
@@ -521,6 +523,15 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
                     </motion.div>
                 </div>
             )}
+            <StoryRecapModal
+                open={showRecap}
+                onClose={() => setShowRecap(false)}
+                messages={messages}
+                character={character}
+                worldNotes={worldNotes}
+                rpgSystem={rpgSystem}
+                settings={settings}
+            />
             {/* Header / Status */}
             <div className="flex flex-wrap gap-2 justify-between items-center mb-4 text-[11px] uppercase tracking-widest border-b border-gold-dim/30 pb-3">
                 <div className="flex items-center gap-2 text-parchment-dim">
@@ -560,6 +571,13 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
                         title={t('World, Lore & DM Rules')}
                     >
                         <BookOpen size={12} /> {t('Lore & Rules')}
+                    </button>
+                    <button
+                        onClick={() => setShowRecap(true)}
+                        className="btn-ghost text-[10px] px-2.5 py-1 flex items-center gap-1"
+                        title={t('Story Chronicle & Recap')}
+                    >
+                        <BookMarked size={12} /> {t('Chronicle')}
                     </button>
                     <button
                         onClick={handleNewCampaign}

@@ -8,6 +8,8 @@ services:
   engine:
     build: .
     restart: unless-stopped
+    volumes:
+      - ./saves:/app/saves
     # Lets the container reach Ollama / LM Studio running on the host: use
     # http://host.docker.internal:11434/v1 as the endpoint in the UI.
     extra_hosts:

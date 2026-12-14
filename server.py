@@ -12,6 +12,7 @@ and the server falls back to .env, which is what play.py and the CLI evals use.
 
     REST:  POST /api/roll/1d20+5
            POST /api/generate-character   {"system": "dnd5e", "settings": {...}}
+           POST /api/summarize-story      {"mode": "quick"|"book", "history": [...], "settings": {...}}
     WS  /ws:  send {"type": "message", "content": "...", "aiRole": "dm",
                     "rpgSystem": "dnd5e", "settings": {...}}
               recv {"type": "text_response" | "transcription" | "audio_response" | "error"}
@@ -130,6 +131,52 @@ async def generate_character_endpoint(request: dict):
         request.get("system", "dnd5e"),
         request.get("classes"), request.get("races"), request.get("stats"),
     )
+
+
+@app.post("/api/summarize-story")
+async def summarize_story_endpoint(request: dict):
+    """Generate a standalone quick recap or chaptered book chronicle outside the DM chat."""
+    mode = "book" if request.get("mode") == "book" else "quick"
+    raw_history = request.get("history") or []
+    character = request.get("character")
+    world_notes = (request.get("worldNotes") or "").strip()
+    rpg_system = request.get("rpgSystem") or "dnd5e"
+
+    if not raw_history and CURRENT_SAVE.exists():
+        try:
+            saved = json.loads(CURRENT_SAVE.read_text(encoding="utf-8"))
+            raw_history = saved.get("history") or []
+            character = character or saved.get("character")
+            world_notes = world_notes or (saved.get("worldNotes") or "").strip()
+            rpg_system = request.get("rpgSystem") or saved.get("rpgSystem") or "dnd5e"
+        except Exception:
+            pass
+
+    lines = []
+    for h in raw_history:
+        role = h.get("role")
+        content = str(h.get("content") or h.get("text") or "").strip()
+        if not content or role not in ("user", "ai", "assistant"):
+            continue
+        label = "PLAYER" if role == "user" else "NARRATOR"
+        lines.append(f"{label}: {content}")
+
+    if not lines:
+        return {"error": "No story history to summarize yet."}
+
+    try:
+        gm = engine_for(request.get("settings"))
+        summary_text = await gm.recap_story(
+            transcript="\n\n".join(lines),
+            mode=mode,
+            character_context=_character_context(character),
+            world_notes=world_notes,
+            rpg_system=rpg_system,
+        )
+        return {"mode": mode, "content": summary_text}
+    except Exception as e:
+        print(f"[recap] error ({mode}): {type(e).__name__}: {e}", flush=True)
+        return {"error": f"{type(e).__name__}: {e}"}
 
 
 def _character_context(character: dict | None) -> str:

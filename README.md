@@ -24,8 +24,12 @@ This fork builds on top of [`IPedrax/AetherTable`](https://github.com/IPedrax/Ae
 - **Rich character backstory, extra traits, World & Lore, and live DM rules:**
   - Wired **Backstory** and **Character Extra Details** (gear, traits, abilities, secrets) into character creation, the live **Character Sheet**, and the system prompt sent to the model.
   - Added a live **Lore & Rules** drawer inside the game session so you can edit **DM Instructions** (language, tone, pacing, roll rules), **World & Lore**, and character notes mid-campaign — changes save automatically and apply on your very next turn.
-- **Smoother session UX & updated Gemini default:**
-  - The DM now opens the scene automatically upon starting a new campaign (matching `play.py`), with a live thinking indicator, auto-scroll to the latest message, a **Reconnect** button, and a React `StrictMode` WebSocket cleanup fix.
+- **Standalone Story Chronicle & Recap (outside the DM chat):**
+  - Open **Chronicle** from the table header at any time to summarize your campaign so far without touching or polluting the live DM conversation (`POST /api/summarize-story`).
+  - Supports two modes in the campaign's own language: **Quick Recap** (structured summary of events, allies, inventory, and open threads — ideal for catching up or carrying lore into a new Act) and **Full Story (Book)** (complete literary retelling divided into titled chapters), both with one-click **Copy** and **Download `.md`**.
+- **Resilient sessions, Docker save persistence & updated Gemini default:**
+  - The DM opens the scene automatically upon starting a new campaign (matching `play.py`), with a live thinking indicator, auto-scroll, **automatic WebSocket reconnection** (backoff + tab focus/online recovery + pending-message queuing), and a `127.0.0.1` dev default to avoid Windows IPv6 `localhost` stalls.
+  - Mounted `./saves:/app/saves` in `docker-compose.yml` (and excluded `saves/` from `.dockerignore`) so campaign backups survive container rebuilds and CasaOS updates.
   - Updated the default Google Gemini model from the deprecated `gemini-2.5-flash` to `gemini-3.5-flash-lite` (with automatic migration for existing browser settings and fallback in `providers.py`).
 
 ---
@@ -172,7 +176,7 @@ web/              React + Vite client
   src/settings.ts       bring-your-own-key store (localStorage)
   src/sessionStore.ts   auto-save + server disk backup recovery (localStorage + /api/session)
   src/data/            per-system character models, skills, derived stats
-  src/components/      landing · settings · setup · character creator · sheet · table · lore & rules
+  src/components/      landing · settings · setup · character creator · sheet · table · lore & rules · chronicle recap
   src/i18n.tsx         EN / PT-BR
 ```
 
@@ -193,7 +197,7 @@ python -m aethertable.providers   # -> providers OK  (credential precedence)
 - [ ] More systems: Blades in the Dark, Mothership, FATE
 - [ ] Token streaming over the WebSocket
 - [ ] Optional SQLite persistence adapter for the server
-- [ ] Save / export a campaign transcript from the browser
+- [x] Save / export a campaign recap & chaptered chronicle (`.md`) from the browser
 
 Contributions welcome — pick one, open a PR.
 
