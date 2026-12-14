@@ -21,9 +21,10 @@ This fork builds on top of [`IPedrax/AetherTable`](https://github.com/IPedrax/Ae
 - **Interactive in-chat dice roller & automatic DM roll resolution:**
   - Added a **Roll Dice (`🎲`)** bar directly inside the table UI with quick dice presets, clickable ability-modifier chips (for D&D 5e / Pathfinder 2e characters), and custom dice expressions powered by the server's real RNG (`POST /api/roll/{dice}`).
   - When the AI Dungeon Master emits `[[ROLL:...]]`, the engine truncates any pre-hallucinated outcome after the roll tag, resolves the real die server-side, and immediately prompts the DM to narrate the true consequence in the same turn (while keeping `AI = Player` mode waiting for the human DM).
-- **Rich character backstory, extra traits, World & Lore, and live DM rules:**
+- **Rich character backstory, extra traits, World & Lore, live DM rules & reusable `.md` presets:**
   - Wired **Backstory** and **Character Extra Details** (gear, traits, abilities, secrets) into character creation, the live **Character Sheet**, and the system prompt sent to the model.
   - Added a live **Lore & Rules** drawer inside the game session so you can edit **DM Instructions** (language, tone, pacing, roll rules), **World & Lore**, and character notes mid-campaign — changes save automatically and apply on your very next turn.
+  - **Reusable `.md` Lore & Rules presets (`GET/POST /api/lore`):** save your character identity/stats, backstory, extra details, world lore, and DM instructions as a clean Markdown file in `saves/*.md` (or download/import any `.md` file from your device). Both **Character Creation** and the live **Lore & Rules** drawer let you load a saved `.md` preset in one click — no copy-pasting needed when starting a new Act or campaign.
 - **Standalone Story Chronicle & Recap (outside the DM chat):**
   - Open **Chronicle** from the table header at any time to summarize your campaign so far without touching or polluting the live DM conversation (`POST /api/summarize-story`).
   - Supports two modes in the campaign's own language: **Quick Recap** (structured summary of events, allies, inventory, and open threads — ideal for catching up or carrying lore into a new Act) and **Full Story (Book)** (complete literary retelling divided into titled chapters), both with one-click **Copy** and **Download `.md`**.
@@ -175,6 +176,7 @@ server.py         FastAPI WebSocket + REST engine — no key of its own
 web/              React + Vite client
   src/settings.ts       bring-your-own-key store (localStorage)
   src/sessionStore.ts   auto-save + server disk backup recovery (localStorage + /api/session)
+  src/loreMarkdown.ts   .md lore & DM rules parser, serializer & /api/lore client
   src/data/            per-system character models, skills, derived stats
   src/components/      landing · settings · setup · character creator · sheet · table · lore & rules · chronicle recap
   src/i18n.tsx         EN / PT-BR

@@ -13,11 +13,15 @@ and the server falls back to .env, which is what play.py and the CLI evals use.
     REST:  POST /api/roll/1d20+5
            POST /api/generate-character   {"system": "dnd5e", "settings": {...}}
            POST /api/summarize-story      {"mode": "quick"|"book", "history": [...], "settings": {...}}
+           GET  /api/lore                 list saved .md lore/instruction presets in saves/
+           GET  /api/lore/{filename}      read a saved .md preset
+           POST /api/lore                 save a .md preset to saves/
     WS  /ws:  send {"type": "message", "content": "...", "aiRole": "dm",
                     "rpgSystem": "dnd5e", "settings": {...}}
               recv {"type": "text_response" | "transcription" | "audio_response" | "error"}
 """
 import json
+import re
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -119,6 +123,60 @@ async def get_saved_session():
 async def archive_saved_session():
     archived = _archive_current_save()
     return {"archived": archived}
+
+
+def _safe_lore_filename(raw: str) -> str:
+    """Restrict lore preset filenames to safe basenames ending in .md."""
+    base = Path(str(raw or "").strip()).name
+    stem = base[:-3] if base.lower().endswith(".md") else base
+    clean = re.sub(r"[^a-zA-Z0-9_\-. ]+", "_", stem).strip(" ._")
+    if not clean:
+        clean = "campaign_lore"
+    return f"{clean}.md"
+
+
+@app.get("/api/lore")
+async def list_lore_presets():
+    """List saved .md lore & DM instruction files in saves/."""
+    if not SAVES_DIR.exists():
+        return {"files": []}
+    files = []
+    for p in sorted(SAVES_DIR.glob("*.md"), key=lambda x: x.stat().st_mtime, reverse=True):
+        if p.is_file():
+            files.append({
+                "filename": p.name,
+                "updatedAt": datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="seconds"),
+            })
+    return {"files": files}
+
+
+@app.get("/api/lore/{filename}")
+async def get_lore_preset(filename: str):
+    """Read a saved .md lore & DM instruction file from saves/."""
+    safe = _safe_lore_filename(filename)
+    path = SAVES_DIR / safe
+    if not path.is_file():
+        return {"error": f"Lore file not found: {safe}"}
+    try:
+        return {"filename": safe, "content": path.read_text(encoding="utf-8")}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/lore")
+async def save_lore_preset(request: dict):
+    """Save a .md lore & DM instruction file to saves/."""
+    content = str(request.get("content") or "")
+    if not content.strip():
+        return {"error": "Lore content is empty."}
+    safe = _safe_lore_filename(request.get("filename") or "campaign_lore")
+    try:
+        SAVES_DIR.mkdir(parents=True, exist_ok=True)
+        path = SAVES_DIR / safe
+        path.write_text(content, encoding="utf-8")
+        return {"filename": safe, "saved": True}
+    except Exception as e:
+        return {"error": str(e)}
 
 
 @app.post("/api/generate-character")

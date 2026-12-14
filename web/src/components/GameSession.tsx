@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
     Mic, MicOff, Volume2, VolumeX, Send, ScrollText, X,
     TriangleAlert, Dices, RotateCcw, RefreshCw, BookOpen, BookMarked,
+    Upload, Download, FileDown,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import CharacterSheet, { type SheetCharacter } from './CharacterSheet';
@@ -10,6 +11,16 @@ import StoryRecapModal from './StoryRecapModal';
 import { API_BASE, wsUrl } from '../config';
 import { loadSettings, PROVIDERS } from '../settings';
 import { clearSession, fetchServerSession, loadSession, saveSession, type SavedMessage } from '../sessionStore';
+import {
+    defaultLoreFilename,
+    downloadMarkdownFile,
+    fetchLoreFile,
+    fetchLoreFiles,
+    parseLoreMarkdown,
+    saveLoreFileToServer,
+    serializeLoreMarkdown,
+    type LoreFileMeta,
+} from '../loreMarkdown';
 import { setActiveSystem, systemLogo } from '../theme';
 import { useT } from '../i18n';
 
@@ -93,6 +104,10 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
     const [showNotes, setShowNotes] = useState(false);
     const [showRecap, setShowRecap] = useState(false);
     const [showDiceBar, setShowDiceBar] = useState(false);
+    const [loreFiles, setLoreFiles] = useState<LoreFileMeta[]>([]);
+    const [selectedLoreFile, setSelectedLoreFile] = useState('');
+    const [loreStatus, setLoreStatus] = useState('');
+    const loreFileInputRef = useRef<HTMLInputElement | null>(null);
     const [diceExpr, setDiceExpr] = useState(DEFAULT_DIE_BY_SYSTEM[rpgSystem] ?? '1d20');
     const [diceError, setDiceError] = useState('');
     const [isRolling, setIsRolling] = useState(false);
@@ -406,6 +421,72 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
         }
     };
 
+    useEffect(() => {
+        if (!showNotes) return;
+        fetchLoreFiles().then(files => {
+            setLoreFiles(files);
+            if (files.length > 0 && !selectedLoreFile) {
+                setSelectedLoreFile(files[0].filename);
+            }
+        });
+    }, [showNotes]);
+
+    const applyLoreMarkdown = (md: string, label: string) => {
+        const parsed = parseLoreMarkdown(md);
+        if (parsed.worldNotes !== undefined) setWorldNotes(parsed.worldNotes);
+        if (parsed.dmInstructions !== undefined) setDmInstructions(parsed.dmInstructions);
+        if (parsed.backstory !== undefined || parsed.notes !== undefined) {
+            setCharacter(prev => prev ? {
+                ...prev,
+                ...(parsed.backstory !== undefined ? { backstory: parsed.backstory } : {}),
+                ...(parsed.notes !== undefined ? { notes: parsed.notes } : {}),
+            } : prev);
+        }
+        setLoreStatus(`${t('Loaded')}: ${label}`);
+    };
+
+    const buildSessionLoreMd = () => serializeLoreMarkdown({
+        name: character?.name,
+        charClass: character?.class,
+        charRace: character?.race,
+        stats: character?.stats,
+        backstory: character?.backstory,
+        notes: character?.notes,
+        worldNotes,
+        dmInstructions,
+    });
+
+    const handleSaveSessionLore = async () => {
+        const filename = selectedLoreFile || defaultLoreFilename(character?.name);
+        const res = await saveLoreFileToServer(filename, buildSessionLoreMd());
+        if (res.error) {
+            setLoreStatus(res.error);
+            return;
+        }
+        const savedName = res.filename || filename;
+        setSelectedLoreFile(savedName);
+        setLoreStatus(`${t('Saved to server')}: saves/${savedName}`);
+        fetchLoreFiles().then(setLoreFiles);
+    };
+
+    const handleLoadSessionLore = async (filename: string) => {
+        if (!filename) return;
+        const res = await fetchLoreFile(filename);
+        if (res.error) {
+            setLoreStatus(res.error);
+            return;
+        }
+        applyLoreMarkdown(res.content || '', filename);
+    };
+
+    const handleImportSessionMd = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        applyLoreMarkdown(text, file.name);
+        e.target.value = '';
+    };
+
     const handleNewCampaign = async () => {
         if (!window.confirm(t('Start a new campaign? Your current campaign will be archived in saves/ and a new one will start.'))) return;
         try {
@@ -464,6 +545,66 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
                         <p className="font-body text-xs text-parchment-dim/80 italic leading-relaxed">
                             {t('Changes save automatically and apply on your very next turn.')}
                         </p>
+
+                        <div className="p-3 rounded-lg bg-forest-dark/70 border border-gold-dim/30 space-y-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <input
+                                    ref={loreFileInputRef}
+                                    type="file"
+                                    accept=".md,.markdown,.txt"
+                                    onChange={handleImportSessionMd}
+                                    className="hidden"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => loreFileInputRef.current?.click()}
+                                    className="btn-ghost text-[10px] px-2.5 py-1 flex items-center gap-1"
+                                >
+                                    <Upload size={11} /> {t('Import .md')}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleSaveSessionLore}
+                                    className="btn-ghost text-[10px] px-2.5 py-1 flex items-center gap-1"
+                                >
+                                    <FileDown size={11} /> {t('Save .md to Server')}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const fn = selectedLoreFile || defaultLoreFilename(character?.name);
+                                        downloadMarkdownFile(fn, buildSessionLoreMd());
+                                        setLoreStatus(`${t('Downloaded')}: ${fn}`);
+                                    }}
+                                    className="btn-ghost text-[10px] px-2.5 py-1 flex items-center gap-1"
+                                >
+                                    <Download size={11} /> {t('Download .md')}
+                                </button>
+                            </div>
+                            {loreFiles.length > 0 && (
+                                <div className="flex items-center gap-1.5">
+                                    <select
+                                        value={selectedLoreFile}
+                                        onChange={(e) => setSelectedLoreFile(e.target.value)}
+                                        className="flex-1 bg-forest-base border border-forest-light text-parchment px-2 py-1 rounded text-[11px] focus:outline-none focus:border-gold-accent"
+                                    >
+                                        {loreFiles.map(f => (
+                                            <option key={f.filename} value={f.filename}>{f.filename}</option>
+                                        ))}
+                                    </select>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleLoadSessionLore(selectedLoreFile)}
+                                        className="btn-rune text-[10px] px-2.5 py-1"
+                                    >
+                                        {t('Load Preset')}
+                                    </button>
+                                </div>
+                            )}
+                            {loreStatus && (
+                                <p className="text-[11px] font-body italic text-gold-accent/90">{loreStatus}</p>
+                            )}
+                        </div>
 
                         <div>
                             <label className="block font-serif text-[11px] uppercase tracking-widest text-gold-accent mb-1.5">
