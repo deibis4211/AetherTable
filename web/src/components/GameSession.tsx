@@ -52,6 +52,7 @@ interface LocationState {
     rpgSystem?: string;
     character?: SheetCharacter | null;
     resume?: boolean;
+    fresh?: boolean;
 }
 
 const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem: propRpgSystem, character: propCharacter }) => {
@@ -86,12 +87,13 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
         };
     });
 
+    const isFreshCampaign = Boolean((location.state as LocationState | null)?.fresh);
     const [aiRole, setAiRole] = useState<'dm' | 'player'>(sessionInit.aiRole);
     const [rpgSystem, setRpgSystem] = useState<string>(sessionInit.rpgSystem);
     const [character, setCharacter] = useState<SheetCharacter | null>(sessionInit.character);
     const [worldNotes, setWorldNotes] = useState<string>(sessionInit.worldNotes);
     const [dmInstructions, setDmInstructions] = useState<string>(sessionInit.dmInstructions);
-    const [isHydrating, setIsHydrating] = useState<boolean>(sessionInit.messages.length === 0);
+    const [isHydrating, setIsHydrating] = useState<boolean>(!isFreshCampaign && sessionInit.messages.length === 0);
     const [isRecording, setIsRecording] = useState(false);
     const [connectionStatus, setConnectionStatus] = useState<'connected' | 'disconnected' | 'connecting'>('connecting');
     const [reconnectNonce, setReconnectNonce] = useState(0);

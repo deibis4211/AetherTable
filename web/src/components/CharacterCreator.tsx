@@ -172,7 +172,7 @@ const CharacterCreator: React.FC = () => {
             worldNotes: worldNotes.trim(),
             dmInstructions: dmInstructions.trim(),
         });
-        navigate('/game');
+        navigate('/game', { state: { fresh: true } });
     };
 
     const handleAutoGenerate = async () => {

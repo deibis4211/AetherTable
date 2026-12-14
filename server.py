@@ -12,7 +12,8 @@ and the server falls back to .env, which is what play.py and the CLI evals use.
 
     REST:  POST /api/roll/1d20+5
            POST /api/generate-character   {"system": "dnd5e", "settings": {...}}
-           POST /api/summarize-story      {"mode": "quick"|"book", "history": [...], "settings": {...}}
+           POST /api/summarize-story      {"mode": "quick"|"book", "saveFiles": [...], "history": [...], "settings": {...}}
+           GET  /api/sessions             list saved .json campaigns in saves/
            GET  /api/lore                 list saved .md lore/instruction presets in saves/
            GET  /api/lore/{filename}      read a saved .md preset
            POST /api/lore                 save a .md preset to saves/
@@ -125,6 +126,50 @@ async def archive_saved_session():
     return {"archived": archived}
 
 
+def _safe_save_filename(raw: str) -> str | None:
+    """Restrict campaign save filenames to safe basenames ending in .json."""
+    base = Path(str(raw or "").strip()).name
+    if not base or not base.lower().endswith(".json"):
+        return None
+    if not re.fullmatch(r"[a-zA-Z0-9_\-. ]+\.json", base):
+        return None
+    return base
+
+
+@app.get("/api/sessions")
+async def list_saved_sessions():
+    """List all saved .json campaigns in saves/, ordered chronologically (oldest first, current last)."""
+    if not SAVES_DIR.exists():
+        return {"sessions": []}
+    entries = []
+    for p in SAVES_DIR.glob("*.json"):
+        if not p.is_file():
+            continue
+        try:
+            payload = json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                continue
+        except Exception:
+            continue
+        history = payload.get("history") if isinstance(payload.get("history"), list) else []
+        character = payload.get("character") if isinstance(payload.get("character"), dict) else {}
+        mtime = p.stat().st_mtime
+        entries.append({
+            "filename": p.name,
+            "isCurrent": p.name == CURRENT_SAVE.name,
+            "characterName": str(character.get("name") or "").strip(),
+            "rpgSystem": str(payload.get("rpgSystem") or "dnd5e"),
+            "turns": len([h for h in history if isinstance(h, dict) and h.get("content")]),
+            "updatedAt": str(payload.get("updatedAt") or datetime.fromtimestamp(mtime).isoformat(timespec="seconds")),
+            "_mtime": mtime,
+        })
+    # Chronological order so multi-act books flow Act I -> Act II -> current
+    entries.sort(key=lambda e: (1 if e["isCurrent"] else 0, e["_mtime"]))
+    for e in entries:
+        e.pop("_mtime", None)
+    return {"sessions": entries}
+
+
 def _safe_lore_filename(raw: str) -> str:
     """Restrict lore preset filenames to safe basenames ending in .md."""
     base = Path(str(raw or "").strip()).name
@@ -191,41 +236,88 @@ async def generate_character_endpoint(request: dict):
     )
 
 
-@app.post("/api/summarize-story")
-async def summarize_story_endpoint(request: dict):
-    """Generate a standalone quick recap or chaptered book chronicle outside the DM chat."""
-    mode = "book" if request.get("mode") == "book" else "quick"
-    raw_history = request.get("history") or []
-    character = request.get("character")
-    world_notes = (request.get("worldNotes") or "").strip()
-    rpg_system = request.get("rpgSystem") or "dnd5e"
-
-    if not raw_history and CURRENT_SAVE.exists():
-        try:
-            saved = json.loads(CURRENT_SAVE.read_text(encoding="utf-8"))
-            raw_history = saved.get("history") or []
-            character = character or saved.get("character")
-            world_notes = world_notes or (saved.get("worldNotes") or "").strip()
-            rpg_system = request.get("rpgSystem") or saved.get("rpgSystem") or "dnd5e"
-        except Exception:
-            pass
-
+def _format_transcript_lines(raw_history: list) -> list[str]:
     lines = []
     for h in raw_history:
+        if not isinstance(h, dict):
+            continue
         role = h.get("role")
         content = str(h.get("content") or h.get("text") or "").strip()
         if not content or role not in ("user", "ai", "assistant"):
             continue
         label = "PLAYER" if role == "user" else "NARRATOR"
         lines.append(f"{label}: {content}")
+    return lines
 
-    if not lines:
-        return {"error": "No story history to summarize yet."}
+
+@app.post("/api/summarize-story")
+async def summarize_story_endpoint(request: dict):
+    """Generate a standalone quick recap or chaptered book chronicle outside the DM chat.
+    Accepts `saveFiles` (one or more .json files from saves/) to combine multiple campaigns/acts,
+    or falls back to live `history` / `current_campaign.json`."""
+    mode = "book" if request.get("mode") == "book" else "quick"
+    save_files = request.get("saveFiles")
+    raw_history = request.get("history") or []
+    character = request.get("character")
+    world_notes = (request.get("worldNotes") or "").strip()
+    rpg_system = request.get("rpgSystem") or "dnd5e"
+
+    transcript = ""
+    if isinstance(save_files, list) and len(save_files) > 0:
+        sections: list[str] = []
+        notes_seen: list[str] = []
+        for idx, raw_name in enumerate(save_files, start=1):
+            safe = _safe_save_filename(raw_name)
+            if not safe:
+                continue
+            path = SAVES_DIR / safe
+            if not path.is_file():
+                continue
+            try:
+                saved = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(saved, dict):
+                    continue
+            except Exception:
+                continue
+            lines = _format_transcript_lines(saved.get("history") or [])
+            if not lines:
+                continue
+            char_obj = saved.get("character") if isinstance(saved.get("character"), dict) else None
+            if char_obj:
+                character = char_obj
+            if saved.get("rpgSystem"):
+                rpg_system = saved.get("rpgSystem")
+            wn = (saved.get("worldNotes") or "").strip()
+            if wn and wn not in notes_seen:
+                notes_seen.append(wn)
+            char_label = (char_obj.get("name") if char_obj else "") or "Campaign"
+            updated = saved.get("updatedAt") or ""
+            header = f"=== CAMPAIGN PART {idx}: {safe} ({char_label}{f', {updated}' if updated else ''}) ==="
+            sections.append(f"{header}\n\n" + "\n\n".join(lines))
+
+        if notes_seen:
+            world_notes = "\n\n---\n\n".join(notes_seen)
+        transcript = "\n\n\n".join(sections)
+    else:
+        if not raw_history and CURRENT_SAVE.exists():
+            try:
+                saved = json.loads(CURRENT_SAVE.read_text(encoding="utf-8"))
+                raw_history = saved.get("history") or []
+                character = character or saved.get("character")
+                world_notes = world_notes or (saved.get("worldNotes") or "").strip()
+                rpg_system = request.get("rpgSystem") or saved.get("rpgSystem") or "dnd5e"
+            except Exception:
+                pass
+        lines = _format_transcript_lines(raw_history)
+        transcript = "\n\n".join(lines)
+
+    if not transcript.strip():
+        return {"error": "No story history found in the selected save(s)."}
 
     try:
         gm = engine_for(request.get("settings"))
         summary_text = await gm.recap_story(
-            transcript="\n\n".join(lines),
+            transcript=transcript,
             mode=mode,
             character_context=_character_context(character),
             world_notes=world_notes,

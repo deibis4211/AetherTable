@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-    BookMarked, FileText, X, Copy, Check, Download, RefreshCw, Sparkles, TriangleAlert,
+    BookMarked, FileText, X, Copy, Check, Download, RefreshCw, Sparkles, TriangleAlert, FolderOpen,
 } from 'lucide-react';
 import { API_BASE } from '../config';
 import type { Settings } from '../settings';
@@ -10,6 +10,15 @@ import type { SheetCharacter } from './CharacterSheet';
 import { useT } from '../i18n';
 
 type RecapMode = 'quick' | 'book';
+
+interface SavedSessionMeta {
+    filename: string;
+    isCurrent: boolean;
+    characterName: string;
+    rpgSystem: string;
+    turns: number;
+    updatedAt: string;
+}
 
 interface StoryRecapModalProps {
     open: boolean;
@@ -113,29 +122,82 @@ const StoryRecapModal: React.FC<StoryRecapModalProps> = ({
     const [error, setError] = useState('');
     const [copied, setCopied] = useState(false);
 
+    const [savedSessions, setSavedSessions] = useState<SavedSessionMeta[]>([]);
+    const [selectedSaves, setSelectedSaves] = useState<string[]>([]);
+    const [loadingSaves, setLoadingSaves] = useState(false);
+
+    const loadSavesList = async (preserveSelection = false) => {
+        setLoadingSaves(true);
+        try {
+            const res = await fetch(`${API_BASE}/api/sessions`);
+            const data = res.ok ? await res.json() : null;
+            const list: SavedSessionMeta[] = Array.isArray(data?.sessions) ? data.sessions : [];
+            setSavedSessions(list);
+            setSelectedSaves(prev => {
+                if (preserveSelection && prev.length > 0) {
+                    const valid = prev.filter(fn => list.some(s => s.filename === fn));
+                    if (valid.length > 0) return valid;
+                }
+                const current = list.find(s => s.isCurrent);
+                if (current) return [current.filename];
+                if (list.length > 0) return [list[list.length - 1].filename];
+                return [];
+            });
+        } catch {
+            setSavedSessions([]);
+        } finally {
+            setLoadingSaves(false);
+        }
+    };
+
+    useEffect(() => {
+        if (open) {
+            loadSavesList(true);
+        }
+    }, [open]);
+
     if (!open) return null;
 
     const storyMessages = messages.filter(m => m.role === 'user' || m.role === 'ai');
     const currentText = results[mode];
     const isLoading = loadingMode !== null;
 
+    const hasDiskSaves = savedSessions.length > 0;
+    const orderedSelectedSaves = savedSessions
+        .filter(s => selectedSaves.includes(s.filename))
+        .map(s => s.filename);
+
+    const canGenerate = hasDiskSaves ? orderedSelectedSaves.length > 0 : storyMessages.length > 0;
+
+    const toggleSave = (filename: string) => {
+        setSelectedSaves(prev =>
+            prev.includes(filename) ? prev.filter(f => f !== filename) : [...prev, filename],
+        );
+    };
+
     const handleGenerate = async (targetMode: RecapMode = mode) => {
-        if (storyMessages.length === 0 || isLoading) return;
+        if (!canGenerate || isLoading) return;
         setMode(targetMode);
         setError('');
         setLoadingMode(targetMode);
         try {
+            const body: Record<string, unknown> = {
+                mode: targetMode,
+                character,
+                worldNotes,
+                rpgSystem,
+                settings,
+            };
+            if (hasDiskSaves) {
+                body.saveFiles = orderedSelectedSaves;
+            } else {
+                body.history = storyMessages.map(m => ({ role: m.role, content: m.text }));
+            }
+
             const res = await fetch(`${API_BASE}/api/summarize-story`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    mode: targetMode,
-                    history: storyMessages.map(m => ({ role: m.role, content: m.text })),
-                    character,
-                    worldNotes,
-                    rpgSystem,
-                    settings,
-                }),
+                body: JSON.stringify(body),
             });
             const data = res.ok ? await res.json() : null;
             if (!data || data.error) {
@@ -208,6 +270,95 @@ const StoryRecapModal: React.FC<StoryRecapModalProps> = ({
                     </button>
                 </div>
 
+                {/* Campaign saves selector */}
+                <div className="p-3 rounded-lg bg-forest-dark/70 border border-gold-dim/30 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-serif text-[11px] uppercase tracking-widest text-gold-accent flex items-center gap-1.5">
+                            <FolderOpen size={13} /> {t('Campaigns in saves/')}
+                            {hasDiskSaves && (
+                                <span className="text-parchment-dim font-mono normal-case">
+                                    ({orderedSelectedSaves.length}/{savedSessions.length})
+                                </span>
+                            )}
+                        </span>
+                        <div className="flex items-center gap-2">
+                            {savedSessions.length > 1 && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedSaves(savedSessions.map(s => s.filename))}
+                                        className="text-[11px] text-gold-accent hover:text-gold-bright underline font-body"
+                                    >
+                                        {t('Select all')}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedSaves([])}
+                                        className="text-[11px] text-parchment-dim hover:text-gold-accent underline font-body"
+                                    >
+                                        {t('Clear')}
+                                    </button>
+                                </>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => loadSavesList(true)}
+                                className="text-parchment-dim hover:text-gold-accent p-0.5"
+                                title={t('Refresh saves')}
+                                aria-label={t('Refresh saves')}
+                            >
+                                <RefreshCw size={12} className={loadingSaves ? 'animate-spin' : ''} />
+                            </button>
+                        </div>
+                    </div>
+
+                    {hasDiskSaves ? (
+                        <div className="max-h-32 overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
+                            {savedSessions.map(s => {
+                                const checked = selectedSaves.includes(s.filename);
+                                return (
+                                    <label
+                                        key={s.filename}
+                                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-xs cursor-pointer transition-colors ${checked
+                                            ? 'bg-gold-accent/15 border-gold-accent/70 text-parchment'
+                                            : 'bg-forest-base/50 border-forest-light/30 text-parchment-dim hover:border-gold-dim/50'
+                                            }`}
+                                    >
+                                        <span className="flex items-center gap-2 min-w-0">
+                                            <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                onChange={() => toggleSave(s.filename)}
+                                                className="accent-gold-accent cursor-pointer shrink-0"
+                                            />
+                                            <span className="font-mono text-[11px] truncate">{s.filename}</span>
+                                            {s.isCurrent && (
+                                                <span className="text-[9px] font-serif uppercase tracking-wider px-1.5 py-0.5 rounded bg-forest-light/30 text-gold-bright shrink-0">
+                                                    {t('Current')}
+                                                </span>
+                                            )}
+                                            {s.characterName && (
+                                                <span className="text-gold-accent/90 font-body truncate">
+                                                    · {s.characterName}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span className="text-[10px] text-parchment-dim/80 font-mono shrink-0">
+                                            {s.turns} {t('msgs')} · {s.updatedAt.replace('T', ' ').slice(0, 16)}
+                                        </span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <p className="text-xs font-body italic text-parchment-dim/75">
+                            {storyMessages.length > 0
+                                ? t('Using current in-browser session (no JSON files in saves/ yet).')
+                                : t('Play at least one turn before generating a story recap.')}
+                        </p>
+                    )}
+                </div>
+
                 {/* Mode selector */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
@@ -248,7 +399,7 @@ const StoryRecapModal: React.FC<StoryRecapModalProps> = ({
                     <button
                         type="button"
                         onClick={() => handleGenerate(mode)}
-                        disabled={isLoading || storyMessages.length === 0}
+                        disabled={isLoading || !canGenerate}
                         className="btn-rune px-4 py-2 text-xs flex items-center gap-2 disabled:opacity-45"
                     >
                         {isLoading ? (
@@ -298,10 +449,12 @@ const StoryRecapModal: React.FC<StoryRecapModalProps> = ({
                 )}
 
                 {/* Output area */}
-                <div className="flex-1 min-h-[220px] overflow-y-auto pr-1 custom-scrollbar">
-                    {storyMessages.length === 0 ? (
+                <div className="flex-1 min-h-[200px] overflow-y-auto pr-1 custom-scrollbar">
+                    {!canGenerate ? (
                         <div className="h-full flex items-center justify-center text-center p-6 text-parchment-dim/70 font-body italic">
-                            {t('Play at least one turn before generating a story recap.')}
+                            {hasDiskSaves
+                                ? t('Tick at least one campaign save above to generate a recap or book.')
+                                : t('Play at least one turn before generating a story recap.')}
                         </div>
                     ) : loadingMode === mode ? (
                         <div className="panel-parchment p-6 animate-pulse space-y-3">
@@ -319,8 +472,8 @@ const StoryRecapModal: React.FC<StoryRecapModalProps> = ({
                             {mode === 'book' ? <BookMarked size={28} className="text-gold-dim/60" /> : <FileText size={28} className="text-gold-dim/60" />}
                             <p className="max-w-md text-sm">
                                 {mode === 'book'
-                                    ? t('Turn your entire campaign so far into a chapter-by-chapter book you can read, copy, or download.')
-                                    : t('Generate a fast structured recap of everything that happened — great for catching up or starting a new Act.')}
+                                    ? t('Turn your selected campaign save(s) into a chapter-by-chapter book you can read, copy, or download.')
+                                    : t('Generate a fast structured recap of your selected campaign save(s) — great for catching up or starting a new Act.')}
                             </p>
                         </div>
                     )}
