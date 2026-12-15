@@ -31,7 +31,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
-from aethertable.game_master import GameMasterAI
+from aethertable.game_master import GameMasterAI, format_provider_error
 from aethertable.providers import get_provider
 from aethertable.prompts import get_system_prompt
 from aethertable.dice import roll_dice
@@ -326,7 +326,7 @@ async def summarize_story_endpoint(request: dict):
         return {"mode": mode, "content": summary_text}
     except Exception as e:
         print(f"[recap] error ({mode}): {type(e).__name__}: {e}", flush=True)
-        return {"error": f"{type(e).__name__}: {e}"}
+        return {"error": format_provider_error(e)}
 
 
 def _character_context(character: dict | None) -> str:
@@ -416,6 +416,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     result = await gm.process_audio_input(
                         data.get("content"), system_prompt, history,
                         generate_audio=not is_muted, resolve_rolls=resolve_rolls,
+                        raise_on_error=True,
                     )
                     user_text = result["transcription"]
                     response_text = result["response_text"]
@@ -424,7 +425,8 @@ async def websocket_endpoint(websocket: WebSocket):
                 else:
                     user_text = data.get("content", "")
                     response_text = await gm.generate(
-                        user_text, system_prompt, history, resolve_rolls=resolve_rolls
+                        user_text, system_prompt, history,
+                        resolve_rolls=resolve_rolls, raise_on_error=True,
                     )
                     audio_response = await gm.text_to_speech_b64(response_text) if not is_muted else ""
 
@@ -444,6 +446,6 @@ async def websocket_endpoint(websocket: WebSocket):
                     await websocket.send_json({"type": "audio_response", "content": audio_response})
             except Exception as e:
                 print(f"[ws] turn error: {type(e).__name__}: {e}", flush=True)
-                await websocket.send_json({"type": "error", "content": f"{type(e).__name__}: {e}"})
+                await websocket.send_json({"type": "error", "content": format_provider_error(e)})
     except WebSocketDisconnect:
         print("[ws] client disconnected", flush=True)

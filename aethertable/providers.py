@@ -72,7 +72,13 @@ class GeminiProvider:
         self._configure()
         model = self._genai.GenerativeModel(self.model, system_instruction=system)
         contents = self._contents(history) + [{"role": "user", "parts": [user]}]
-        resp = await asyncio.to_thread(model.generate_content, contents)
+        # Disable google-api-core's silent multi-minute retry loop so a transient 503
+        # can't burn through Free Tier RPM limits in the background and hang the UI.
+        resp = await asyncio.to_thread(
+            model.generate_content,
+            contents,
+            request_options={"timeout": 90, "retry": None},
+        )
         return (resp.text or "").strip()
 
     async def transcribe(self, audio_base64: str) -> str:
@@ -85,6 +91,7 @@ class GeminiProvider:
             model.generate_content,
             ["Transcribe the following audio exactly. Do not add any commentary.",
              {"mime_type": "audio/webm", "data": audio}],
+            request_options={"timeout": 60, "retry": None},
         )
         return (resp.text or "").strip()
 

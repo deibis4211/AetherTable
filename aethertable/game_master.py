@@ -7,6 +7,7 @@ or any OpenAI-compatible endpoint. Dice stay deterministic and server-side via t
 Text-to-speech uses gTTS (no key, no cost) and is optional; speech-to-text is a
 provider capability (only Gemini supports it here).
 """
+import asyncio
 import io
 import json
 import re
@@ -15,6 +16,29 @@ from .dice import roll_dice
 from .providers import get_provider
 
 _ROLL_RE = re.compile(r"\[\[ROLL:(.*?)\]\]")
+_NON_RETRYABLE_RE = re.compile(
+    r"\b(400|401|403|404|429)\b|ResourceExhausted|NotFound|PermissionDenied|Unauthenticated|InvalidArgument|quota",
+    re.IGNORECASE,
+)
+
+
+def format_provider_error(err: Exception) -> str:
+    """Turn verbose SDK exceptions into a concise, player-readable message."""
+    msg = str(err)
+    code_match = re.search(r"\b(400|401|403|404|429|503|504)\b", msg)
+    code = code_match.group(1) if code_match else ""
+    if code == "429" or "ResourceExhausted" in type(err).__name__ or "quota" in msg.lower():
+        delay_m = re.search(r"retry in (\d+(?:\.\d+)?)s", msg, re.IGNORECASE)
+        wait_hint = f" Wait ~{int(float(delay_m.group(1)) + 1)}s and try again." if delay_m else " Wait a moment and try again."
+        return f"API rate limit / quota reached (429).{wait_hint}"
+    if code in ("503", "504") or "ServiceUnavailable" in type(err).__name__ or "DeadlineExceeded" in type(err).__name__:
+        return f"Model temporarily overloaded or timed out ({code or type(err).__name__}). Try again in a few seconds."
+    if code == "404" or "NotFound" in type(err).__name__:
+        return "Model not found (404). Check the Model name in Engine Settings."
+    if code in ("401", "403") or "PermissionDenied" in type(err).__name__:
+        return f"Authentication error ({code or type(err).__name__}). Check your API key in Engine Settings."
+    short = msg.splitlines()[0].strip() if msg else type(err).__name__
+    return f"{type(err).__name__}: {short[:260]}"
 _ROLL_REMINDER = (
     "\n\n[SYSTEM REMINDER: To roll dice you MUST output the tag [[ROLL:expression]] "
     "(e.g. [[ROLL:1d20+5]]) and STOP your response right after the tag so the server "
@@ -47,27 +71,32 @@ class GameMasterAI:
         self.provider = provider or get_provider()
 
     async def _complete(self, system: str, history: list, user: str, retries: int = 1) -> str:
-        """One model call, retried once. No hard timeout — a local model on CPU can
-        legitimately take a while, and killing it mid-generation helps no one."""
+        """One model call with a single calm retry for transient glitches (e.g. 503).
+        Never retries quota (429), missing model (404), or auth errors — fail fast instead."""
         attempt = 0
         while True:
             try:
                 return await self.provider.complete(system, history, user)
             except Exception as e:
+                detail = f"{type(e).__name__}: {e}"
                 attempt += 1
-                if attempt > retries:
+                if attempt > retries or _NON_RETRYABLE_RE.search(detail):
                     raise
-                print(f"[gm] retry {attempt}: {e}", flush=True)
+                print(f"[gm] retry {attempt} in 3s: {format_provider_error(e)}", flush=True)
+                await asyncio.sleep(3)
 
     async def generate(self, prompt: str, system_instruction: str,
-                       history: list | None = None, resolve_rolls: bool = True) -> str:
+                       history: list | None = None, resolve_rolls: bool = True,
+                       raise_on_error: bool = False) -> str:
         """One turn of narration. The model may emit [[ROLL:expr]]; we resolve it
         server-side so the die is real. `history` is [{"role", "content"}]."""
         history = history or []
         try:
             text = await self._complete(system_instruction, history, prompt + _ROLL_REMINDER)
         except Exception as e:
-            return f"(The aether flickers — {e})"
+            if raise_on_error:
+                raise
+            return f"(The aether flickers — {format_provider_error(e)})"
         raw = text.strip()
         matches = list(_ROLL_RE.finditer(raw))
 
@@ -232,10 +261,12 @@ Bard/Sorcerer/Warlock: CHA). Primary stat around 15-17."""
 
     async def process_audio_input(self, audio_base64: str, system_instruction: str,
                                   history: list, generate_audio: bool = True,
-                                  resolve_rolls: bool = True) -> dict:
+                                  resolve_rolls: bool = True,
+                                  raise_on_error: bool = False) -> dict:
         transcription = await self.transcribe(audio_base64)
         response_text = await self.generate(
-            transcription, system_instruction, history, resolve_rolls=resolve_rolls
+            transcription, system_instruction, history,
+            resolve_rolls=resolve_rolls, raise_on_error=raise_on_error,
         )
         audio_response = await self.text_to_speech_b64(response_text) if generate_audio else ""
         return {
