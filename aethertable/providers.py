@@ -67,7 +67,8 @@ class GeminiProvider:
             for h in history
         ]
 
-    async def complete(self, system: str, history: list, user: str) -> str:
+    async def complete(self, system: str, history: list, user: str,
+                       timeout: float | None = None) -> str:
         import asyncio
         self._configure()
         model = self._genai.GenerativeModel(self.model, system_instruction=system)
@@ -77,7 +78,7 @@ class GeminiProvider:
         resp = await asyncio.to_thread(
             model.generate_content,
             contents,
-            request_options={"timeout": 90, "retry": None},
+            request_options={"timeout": timeout or 90, "retry": None},
         )
         return (resp.text or "").strip()
 
@@ -114,14 +115,16 @@ class OpenAICompatProvider:
         self.model = model or os.getenv(model_env, model_default)
         self._client = OpenAI(base_url=base_url, api_key=api_key)
 
-    async def complete(self, system: str, history: list, user: str) -> str:
+    async def complete(self, system: str, history: list, user: str,
+                       timeout: float | None = None) -> str:
         import asyncio
         messages = [{"role": "system", "content": system}]
         messages += [{"role": h["role"], "content": h["content"]} for h in history]
         messages.append({"role": "user", "content": user})
-        resp = await asyncio.to_thread(
-            self._client.chat.completions.create, model=self.model, messages=messages
-        )
+        kwargs = {"model": self.model, "messages": messages}
+        if timeout is not None and self.name == "openai":
+            kwargs["timeout"] = timeout
+        resp = await asyncio.to_thread(self._client.chat.completions.create, **kwargs)
         return (resp.choices[0].message.content or "").strip()
 
 

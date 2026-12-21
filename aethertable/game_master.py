@@ -70,12 +70,15 @@ class GameMasterAI:
         # Pass a provider to inject one; otherwise build from $LLM_PROVIDER.
         self.provider = provider or get_provider()
 
-    async def _complete(self, system: str, history: list, user: str, retries: int = 1) -> str:
+    async def _complete(self, system: str, history: list, user: str,
+                        retries: int = 1, timeout: float | None = None) -> str:
         """One model call with a single calm retry for transient glitches (e.g. 503).
         Never retries quota (429), missing model (404), or auth errors — fail fast instead."""
         attempt = 0
         while True:
             try:
+                if timeout is not None:
+                    return await self.provider.complete(system, history, user, timeout=timeout)
                 return await self.provider.complete(system, history, user)
             except Exception as e:
                 detail = f"{type(e).__name__}: {e}"
@@ -205,7 +208,11 @@ class GameMasterAI:
                 "Return only the Markdown recap."
             )
 
-        return (await self._complete(system, [], prompt)).strip()
+        # Long-form book generation across one or multiple acts legitimately takes
+        # more than 90s; give it a generous timeout (8 min for book, 3 min for quick).
+        req_timeout = 480 if mode == "book" else 180
+        req_retries = 0 if mode == "book" else 1
+        return (await self._complete(system, [], prompt, retries=req_retries, timeout=req_timeout)).strip()
 
     async def generate_character(self, system: str, classes: list = None,
                                  races: list = None, stats_definition: list = None) -> dict:
