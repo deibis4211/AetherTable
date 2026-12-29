@@ -280,7 +280,8 @@ async def summarize_story_endpoint(request: dict):
             except Exception:
                 continue
             lines = _format_transcript_lines(saved.get("history") or [])
-            if not lines:
+            saved_summary = str(saved.get("summary") or "").strip()
+            if not lines and not saved_summary:
                 continue
             char_obj = saved.get("character") if isinstance(saved.get("character"), dict) else None
             if char_obj:
@@ -293,7 +294,12 @@ async def summarize_story_endpoint(request: dict):
             char_label = (char_obj.get("name") if char_obj else "") or "Campaign"
             updated = saved.get("updatedAt") or ""
             header = f"=== CAMPAIGN PART {idx}: {safe} ({char_label}{f', {updated}' if updated else ''}) ==="
-            sections.append(f"{header}\n\n" + "\n\n".join(lines))
+            body_parts = []
+            if saved_summary:
+                body_parts.append(f"EARLIER EVENTS SUMMARY:\n{saved_summary}")
+            if lines:
+                body_parts.append("\n\n".join(lines))
+            sections.append(f"{header}\n\n" + "\n\n".join(body_parts))
 
         if notes_seen:
             world_notes = "\n\n---\n\n".join(notes_seen)
@@ -350,8 +356,9 @@ def _character_context(character: dict | None) -> str:
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
-    history: list = []   # [{"role", "content"}]
-    summary: str = ""    # rolling long-term memory of the saga
+    full_history: list = []   # complete verbatim transcript saved to disk (never truncated)
+    live_history: list = []   # sliding window sent to the model (trimmed via LIVE_TAIL)
+    summary: str = ""         # rolling long-term memory of turns aged out of live_history
     try:
         while True:
             try:
@@ -361,7 +368,7 @@ async def websocket_endpoint(websocket: WebSocket):
             mtype = data.get("type")
             if mtype == "sync_history":
                 raw_history = data.get("history") or []
-                history = [
+                synced = [
                     {
                         "role": "assistant" if h.get("role") in ("ai", "assistant") else "user",
                         "content": str(h.get("content", "")),
@@ -369,8 +376,10 @@ async def websocket_endpoint(websocket: WebSocket):
                     for h in raw_history
                     if h.get("role") in ("user", "ai", "assistant") and h.get("content")
                 ]
+                full_history = list(synced)
+                live_history = list(synced)
                 summary = ""
-                print(f"[ws] synced {len(history)} messages from client", flush=True)
+                print(f"[ws] synced {len(full_history)} messages from client", flush=True)
                 continue
             if mtype not in ("message", "audio_input"):
                 continue
@@ -414,7 +423,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 resolve_rolls = (ai_role == "DM")
                 if mtype == "audio_input":
                     result = await gm.process_audio_input(
-                        data.get("content"), system_prompt, history,
+                        data.get("content"), system_prompt, live_history,
                         generate_audio=not is_muted, resolve_rolls=resolve_rolls,
                         raise_on_error=True,
                     )
@@ -425,19 +434,23 @@ async def websocket_endpoint(websocket: WebSocket):
                 else:
                     user_text = data.get("content", "")
                     response_text = await gm.generate(
-                        user_text, system_prompt, history,
+                        user_text, system_prompt, live_history,
                         resolve_rolls=resolve_rolls, raise_on_error=True,
                     )
                     audio_response = await gm.text_to_speech_b64(response_text) if not is_muted else ""
 
-                history.append({"role": "user", "content": user_text})
-                history.append({"role": "assistant", "content": response_text})
-                dropped = memory.take_overflow(history, LIVE_TAIL, SUMMARIZE_CHUNK)
+                turn_user = {"role": "user", "content": user_text}
+                turn_ai = {"role": "assistant", "content": response_text}
+                full_history.append(turn_user)
+                full_history.append(turn_ai)
+                live_history.append(turn_user)
+                live_history.append(turn_ai)
+                dropped = memory.take_overflow(live_history, LIVE_TAIL, SUMMARIZE_CHUNK)
                 if dropped:
                     summary = await gm.summarize(summary, memory.format_turns(dropped))
 
                 _save_campaign_to_disk(
-                    ai_role, rpg_system, data.get("character"), history, summary,
+                    ai_role, rpg_system, data.get("character"), full_history, summary,
                     world_notes=world_notes, dm_instructions=dm_instructions,
                 )
                 print(f"[ws] sent text_response ({len(response_text)} chars)", flush=True)
