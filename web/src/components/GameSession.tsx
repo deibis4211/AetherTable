@@ -8,6 +8,7 @@ import {
 import { motion } from 'framer-motion';
 import CharacterSheet, { type SheetCharacter } from './CharacterSheet';
 import StoryRecapModal from './StoryRecapModal';
+import { MarkdownMessage } from './MarkdownText';
 import { API_BASE, wsUrl } from '../config';
 import { loadSettings, PROVIDERS } from '../settings';
 import { clearSession, fetchServerSession, loadSession, saveSession, type SavedMessage } from '../sessionStore';
@@ -766,7 +767,12 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
                                     <span className="w-6 h-6 rounded-full bg-blood-red flex items-center justify-center text-parchment text-[11px] shadow-inner">✦</span>
                                     <span className="font-serif text-xs uppercase tracking-widest text-ink-dim">{narratorName}</span>
                                 </div>
-                                <p className="narration font-body text-[1.05rem] leading-relaxed text-ink whitespace-pre-wrap">{msg.text}</p>
+                                <MarkdownMessage
+                                    content={msg.text}
+                                    dropCap
+                                    className="font-body text-[1.05rem] leading-relaxed text-ink"
+                                    strongClass="font-bold text-ink"
+                                />
                             </div>
                         ) : msg.role === 'error' ? (
                             <div className="p-4 rounded-lg bg-blood-red/15 border border-blood-red/60">
@@ -791,7 +797,11 @@ const GameSession: React.FC<GameSessionProps> = ({ aiRole: propAiRole, rpgSystem
                         ) : (
                             <div className="p-4 rounded-lg bg-forest-base/70 border border-forest-light shadow-lg">
                                 <p className="font-serif text-[10px] uppercase tracking-widest text-gold-accent/70 mb-1">{t('You')}</p>
-                                <p className="font-body text-[1.02rem] leading-relaxed text-parchment whitespace-pre-wrap">{msg.text}</p>
+                                <MarkdownMessage
+                                    content={msg.text}
+                                    className="font-body text-[1.02rem] leading-relaxed text-parchment"
+                                    strongClass="font-bold text-parchment"
+                                />
                             </div>
                         )}
                     </motion.div>

@@ -7,6 +7,7 @@ import { API_BASE } from '../config';
 import type { Settings } from '../settings';
 import type { SavedMessage } from '../sessionStore';
 import type { SheetCharacter } from './CharacterSheet';
+import { renderInlineMarkdown } from './MarkdownText';
 import { useT } from '../i18n';
 
 type RecapMode = 'quick' | 'book';
@@ -31,16 +32,7 @@ interface StoryRecapModalProps {
 }
 
 function renderInline(text: string): React.ReactNode[] {
-    const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
-    return parts.map((part, idx) => {
-        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-            return <strong key={idx} className="font-semibold text-ink">{part.slice(2, -2)}</strong>;
-        }
-        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-            return <em key={idx} className="italic">{part.slice(1, -1)}</em>;
-        }
-        return <React.Fragment key={idx}>{part}</React.Fragment>;
-    });
+    return renderInlineMarkdown(text, 'font-bold text-ink');
 }
 
 function MarkdownView({ content }: { content: string }) {
